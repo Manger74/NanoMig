@@ -67,8 +67,13 @@ module hdmi
     input  logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word [0:1],
 
     // These outputs go to your HDMI port
+`ifdef TMDS_BY_LOGIC
+    output logic [5:0] tmds,       // 6+2 pins/pmod used for hdmi
+    output logic [1:0] tmds_clock
+`else
     output logic [2:0] tmds,
     output logic tmds_clock
+`endif
 );
 
 localparam int NUM_CHANNELS = 3;
@@ -86,9 +91,12 @@ logic vsync;
 logic [1:0] invert;
 
 logic [7:0] cea_pal    = 8'd17; // 720x576p @ 50Hz
-logic [7:0] cea_pal_i  = 8'd21; // 720(1440)x576i @ 50Hz
 logic [7:0] cea_ntsc   = 8'd02; // 720x480p @ 59.94/60Hz
-logic [7:0] cea_ntsc_i = 8'd06; // 720(1440)x480i @ 59.94/60Hz
+// Interlaced Amiga modes are still output progressively (scandoubled,
+// 31 kHz), so they must keep the progressive VIC. VIC 21/6 would announce
+// 1440x576i/480i with pixel repetition, which does not match the stream.
+logic [7:0] cea_pal_i  = 8'd17;
+logic [7:0] cea_ntsc_i = 8'd02;
 
 logic [9:0] screen_width;
 logic [9:0] hsync_pulse_start;
@@ -347,7 +355,8 @@ generate
         begin
             // quantize values for max_num_packets_alongside based on the template:
             // max_num_packets_alongside = (frame_width - screen_width  /* VD period */ - 2 /* V guard */ - 8 /* V preamble */ - 4 /* Min V control period */ - 2 /* DI trailing guard */ - 2 /* DI leading guard */ - 8 /* DI premable */ - 4 /* Min DI control period */) / 32;
-            case (screen_mode)
+            // Use the registered mode so the data island always matches screen_width.
+            case (screen_mode_d)
                 default: begin
 	                max_num_packets_alongside = (NATIVE_FRAME_WIDTH - 720 /* VD period */ - 2 /* V guard */ - 8 /* V preamble */ - 4 /* Min V control period */ - 2 /* DI trailing guard */ - 2 /* DI leading guard */ - 8 /* DI premable */ - 4 /* Min DI control period */) / 32;
                 end
