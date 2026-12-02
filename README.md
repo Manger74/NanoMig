@@ -46,7 +46,9 @@ Network options:
 
 Planned features: 
 
-  * Roadshow / PLIP or Clockport networking (Internet access)  
+  * Virtual Zorro II Network Card for Sana II & Roadshow
+  * Double PAL and NTSC support
+  * Flicker Fixer 
 
 ## Videos
 
@@ -108,7 +110,7 @@ Change the target driver to WinUSB and click Replace Driver (or Install Driver).
 3.) flash Kickstart  
 
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x400000 kick31.rom```   
-```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x700000 kick13.rom``` or ```512k Kick 1.3 HDD Boot Rom```
+```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x700000 kick13.rom``` or ```512k Kick 1.3 HDD Boot Rom```  
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x740000 kick13.rom```  
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x780000 kick32.rom```  
   
