@@ -45,7 +45,7 @@ module hdmi
     input logic 		      clk_audio,
 
     input logic                       pal_mode,    // 1 for pal timing
-    input logic [1:0]                 screen,      // 0 std, 1 overscan, 2 for some jailbars
+    input logic [1:0]                 screen,      // 0 std, 1 overscan, 2 for some jailbars, 3 800x600 (PAL)
     input logic                       short_frame, // 1 if short frame has been detected
     input logic                       interlace,   // 1 if interlace has been detected
     // synchronous reset back to 0,0
@@ -76,15 +76,18 @@ wire [54:0] htiming0o = { 11'd0,   11'd908, 11'd768, 11'd24, 11'd72 }; // oversc
 wire [54:0] htiming0w = { 11'd0,   11'd908, 11'd832, 11'd24, 11'd48 }; // wide
 wire [39:0] vtiming0  = {          10'd626, 10'd576,  10'd5,  10'd5 }; // PAL
 wire [39:0] vtiming1  = {          10'd526, 10'd480,  10'd5,  10'd5 }; // NTSC
+wire [39:0] vtiming2  = {          10'd626, 10'd600,  10'd3,  10'd5 }; // PAL 800x600
 wire [7:0] cea0 = 8'd17; // CEA is HDMI mode in group 1
 wire [7:0] cea1 = 8'd2;
+wire [7:0] cea2 = 8'd0;  // 832x600 is no CEA mode
 
 wire [54:0] htiming0 = 
-	    (screen==2'd2)?htiming0w:
+	    screen[1]?htiming0w:   // wide and 800x600
 	    (screen==2'd1)?htiming0o:
 	    htiming0n;   
    
-wire [102:0]  timing = pal_mode?{  htiming0, vtiming0, cea0 }:
+wire [102:0]  timing = pal_mode&&(&screen)?{  htiming0, vtiming2, cea2 }:
+                      pal_mode?{  htiming0, vtiming0, cea0 }:
                                 {  htiming0, vtiming1, cea1 };
 
 // demux timing parameters   

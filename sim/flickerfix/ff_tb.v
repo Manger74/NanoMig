@@ -19,7 +19,7 @@ parameter SLOT_PCT = 60;
 parameter FIELDS   = 8;
 parameter LACE     = 1;   // 0: non interlaced, 312 lines per field
 
-localparam X0 = 88, W = 832, K0 = 16, H = 300;
+localparam X0 = 88, W = 832, K0 = 8, H = 304;
 
 reg clk = 0, clk_mem = 0;
 always #17.62 clk = ~clk;       // 28.375 MHz
@@ -158,7 +158,7 @@ task finish_check;
   integer f, rr, r0, r1, bad;
   begin
     // rows of stored lines K0+2 .. end of field
-    r0 = 2*(K0+2); r1 = 610;  // field has 625 rows
+    r0 = 2*(K0+2); r1 = 618;  // field has 625 rows
     bad = 0;
     for (f = 4; f < FIELDS; f = f + 1)
       for (rr = r0; rr < r1; rr = rr + 1) begin

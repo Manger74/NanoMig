@@ -25,8 +25,8 @@
 module flickerfix #(
   parameter X0 = 88,   // first stored hires pixel
   parameter W  = 832,  // stored pixels per line, multiple of 64 (8 word bursts)
-  parameter K0 = 16,   // first stored line after vsync
-  parameter H  = 300   // stored lines per field, H*W*3/8 <= 128k words
+  parameter K0 = 8,    // first stored line after vsync (PAL line 11)
+  parameter H  = 304   // stored lines per field (up to line 314), H*W*3/8 <= 128k words
 )(
   input             clk,        // 28 MHz pixel side
   input             en,
