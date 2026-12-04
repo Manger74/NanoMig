@@ -8,7 +8,8 @@
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
 ; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
 ; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
-; 12) and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
+; 12, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
+; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
 ; laced and not, to that area. Overscan rectangles are relative to the view
 ; position (MonitorInfo ViewPosition, e.g. 108,29 after Overscan prefs).
 ;
@@ -65,6 +66,14 @@ start:
 info:
         movem.l d2-d7/a2-a6,-(sp)
         lea     args,a2
+        move.l  gfxbase(pc),a3
+        move.l  a2,a0
+        lea     gbtab(pc),a1
+        bsr     getw
+        move.l  380(a3),(a0)            ; gb_current_monitor
+        lea     t_gb(pc),a0
+        move.l  a2,a1
+        bsr     printf
         move.l  gfxbase(pc),a6
         sub.l   a1,a1
         move.l  #MODEID,d0
@@ -156,7 +165,22 @@ patch:
         move.w  #57,66(a0)              ; ms_LegalView MinX
         move.w  #12,68(a0)              ; ms_LegalView MinY
         jsr     -720(a6)                ; CloseMonitor(a0)
-.pnomon: move.l  4.w,a6
+.pnomon:
+        ; graphics keeps copies of the limits in GfxBase (first test: the
+        ; picture was still cut at column 93 and line 29)
+        move.l  gfxbase(pc),a0
+        cmp.w   #57,234(a0)             ; gb_MinDisplayColumn
+        bls.s   .pg1
+        move.w  #57,234(a0)
+.pg1:   cmp.w   #29,410(a0)             ; gb_TopLine, only the old min_row
+        bne.s   .pg2
+        move.w  #12,410(a0)
+.pg2:   cmp.w   #11,486(a0)             ; gb_MonitorVBlank.asi_Stop
+        bls.s   .pg3
+        cmp.w   #40,486(a0)
+        bhi.s   .pg3
+        move.w  #11,486(a0)
+.pg3: move.l  4.w,a6
         jsr     -138(a6)                ; Permit
         move.l  gfxbase(pc),a6          ; view position of the monitor
         sub.l   a0,a0
@@ -260,6 +284,9 @@ printf: move.l  dosbase(pc),a6
 mstab:  dc.w    34,36,38,40,42,62,64,66,68,70,72,82,-1
 ; DimensionInfo: MaxRaster, Nominal, MaxOScan, VideoOScan, TxtOScan, StdOScan
 dimtab: dc.w    22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,-1
+; GfxBase: MaxDisplayRow, MaxDisplayColumn, MinDisplayColumn, TopLine,
+; MonitorVBlank
+gbtab:  dc.w    212,214,234,410,484,486,-1
 ; PAL:High Res: MaxOScan, TxtOScan
 dimtab2: dc.w   34,36,38,40,50,52,54,56,-1
 ; MonitorInfo: ViewPosition, ViewPositionRange, TotalRows, TotalColorClocks,
@@ -275,6 +302,8 @@ t_dims: dc.b    'PAL:High Res Laced MaxRaster %ldx%ld',10
         dc.b    '  VideoOScan %ld,%ld-%ld,%ld',10
         dc.b    '  TxtOScan   %ld,%ld-%ld,%ld',10
         dc.b    '  StdOScan   %ld,%ld-%ld,%ld',10,0
+t_gb:   dc.b    'GfxBase: MaxDisplayRow %ld MaxDisplayColumn %ld MinDisplayColumn %ld',10
+        dc.b    '  TopLine %ld MonitorVBlank %ld-%ld current_monitor %lx',10,0
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
