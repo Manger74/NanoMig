@@ -34,6 +34,9 @@ module agnus_beamcounter
 	input             aga,            
 	input	            ecs,            // ECS enable switch
 	input	            a1k,            // enable A1000 VBL interrupt timing
+`ifdef ENABLE_FLICKER_FIXER
+	input             wide,           // 800x600 screen: fixed wide PAL timing
+`endif
 	input	     [15:0] data_in,        // bus data in
 	output reg [15:0] data_out,       // bus data out
 	input       [8:1] reg_address_in, // register address inputs
@@ -219,18 +222,36 @@ always @ (posedge clk) begin
 	end
 end
 
+// fixed values, in the 800x600 screen of the flicker fixer the whole PAL line
+// lies between two hsyncs: lowres hsync 20..54, hblank 16..60, vblank 0..11
+`ifdef ENABLE_FLICKER_FIXER
+wire [ 8:0] hsstrt_d  = wide ? 9'd20  : HSSTRT_VAL[8:0];
+wire [ 8:0] hsstop_d  = wide ? 9'd54  : HSSTOP_VAL[8:0];
+wire [ 8:0] hcenter_d = wide ? 9'd246 : HCENTER_VAL[8:0];
+wire [ 8:0] hbstrt_d  = wide ? 9'd16  : HBSTRT_VAL[8:0];
+wire [ 8:0] hbstop_d  = wide ? 9'd60  : HBSTOP_VAL[8:0];
+wire [10:0] vbstop_d  = pal ? (wide ? 11'd11 : VBSTOP_PAL_VAL) : VBSTOP_NTSC_VAL;
+`else
+wire [ 8:0] hsstrt_d  = HSSTRT_VAL[8:0];
+wire [ 8:0] hsstop_d  = HSSTOP_VAL[8:0];
+wire [ 8:0] hcenter_d = HCENTER_VAL[8:0];
+wire [ 8:0] hbstrt_d  = HBSTRT_VAL[8:0];
+wire [ 8:0] hbstop_d  = HBSTOP_VAL[8:0];
+wire [10:0] vbstop_d  = pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
+`endif
+
 // programmable display mode values
 wire [ 8:0] htotal  =             varbeamen ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
-wire [ 8:0] hsstrt  = varhsyen && varbeamen ? hsstrt_reg  : HSSTRT_VAL[8:0];
-wire [ 8:0] hsstop  = varhsyen && varbeamen ? hsstop_reg  : HSSTOP_VAL[8:0];
-wire [ 8:0] hcenter = varhsyen && varbeamen ? hcenter_reg : HCENTER_VAL[8:0];
-wire [ 8:0] hbstrt  =             varbeamen ? hbstrt_reg  : HBSTRT_VAL[8:0];
-wire [ 8:0] hbstop  =             varbeamen ? hbstop_reg  : HBSTOP_VAL[8:0];
+wire [ 8:0] hsstrt  = varhsyen && varbeamen ? hsstrt_reg  : hsstrt_d;
+wire [ 8:0] hsstop  = varhsyen && varbeamen ? hsstop_reg  : hsstop_d;
+wire [ 8:0] hcenter = varhsyen && varbeamen ? hcenter_reg : hcenter_d;
+wire [ 8:0] hbstrt  =             varbeamen ? hbstrt_reg  : hbstrt_d;
+wire [ 8:0] hbstop  =             varbeamen ? hbstop_reg  : hbstop_d;
 wire [10:0] vtotal  =             varbeamen ? vtotal_reg  : pal ? VTOTAL_PAL_VAL : VTOTAL_NTSC_VAL;
 wire [10:0] vsstrt  = varvsyen && varbeamen ? vsstrt_reg  : VSSTRT_VAL[10:0];
 wire [10:0] vsstop  = varvsyen && varbeamen ? vsstop_reg  : VSSTOP_VAL[10:0];
 //wire [10:0] vbstrt  = varvben  && varbeamen ? vbstrt_reg  : VBSTRT_VAL[10:0];
-wire [10:0] vbstop  = varvben  && varbeamen ? vbstop_reg  : pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
+wire [10:0] vbstop  = varvben  && varbeamen ? vbstop_reg  : vbstop_d;
 
 assign htotal_out    = htotal;
 assign harddis_out   = harddis || varbeamen || varvben;

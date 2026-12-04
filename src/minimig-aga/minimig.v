@@ -222,6 +222,9 @@ module minimig
 `endif
  
 	input [7:0]   memory_config,
+`ifdef ENABLE_FLICKER_FIXER
+	input         wide,           // 800x600 screen of the flicker fixer
+`endif
 	input [5:0]   chipset_config,
 	input [3:0]   floppy_config,
 `ifndef DISABLE_IDE
@@ -490,6 +493,9 @@ agnus AGNUS1
 	.disk_dmas(disk_dmas),
 	.bls(bls),
 	.ntsc(ntsc),
+`ifdef ENABLE_FLICKER_FIXER
+	.wide(wide),
+`endif
 	.a1k(chipset_config[2]),
 	.ecs(|chipset_config[4:3]),
 	.aga(chipset_config[4]),

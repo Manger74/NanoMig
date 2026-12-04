@@ -838,6 +838,7 @@ nanomig nanomig
 `ifdef ENABLE_FLICKER_FIXER
  ,
  .ff_en(osd_flicker_fixer),
+ .ff_wide(&osd_video_screen),
  .clk_mem(clk_85m),
  .ff_len(ff_len),
  .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
