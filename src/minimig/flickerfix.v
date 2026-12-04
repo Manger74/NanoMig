@@ -160,6 +160,9 @@ always @(posedge clk)
 // ---------------- output previous field ----------------
 // pixel q starts at bit 12q: word w = 3q/8, shift 4*(3q mod 8)
 wire [9:0]  oq  = rd_ptr - X0;
+// a line has 908 pixels, so only the groups of 8 up to pixel 908-X0 are
+// captured complete; the partly written last group would show stale words
+localparam WU = (908 - X0) / 8 * 8 < W ? (908 - X0) / 8 * 8 : W;
 wire [11:0] o3  = {oq, 1'b0} + oq;   // w = o3[11:3]
 reg  [31:0] r0q, r1q;
 reg  [2:0]  sh1;
@@ -170,7 +173,7 @@ always @(posedge clk) begin
   r1q  <= rbuf1[{~per, o3[11:4]}];
   odd1 <= o3[3];
   sh1  <= o3[2:0];
-  use1 <= first_half && rv[~per] && oq < W;
+  use1 <= first_half && rv[~per] && oq < WU;
   pix_use <= use1;
 end
 
