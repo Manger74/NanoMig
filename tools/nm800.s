@@ -4,6 +4,7 @@
 ;
 ;   nm800       print pal.monitor, PAL:High Res and PAL:High Res Laced values
 ;   nm800 SET   patch, then print again. Run it before IPrefs.
+;   nm800 COP   print the display registers in the active copper list
 ;
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
 ; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
@@ -30,7 +31,11 @@ start:
         cmp.b   #' ',d1
         beq.s   .skip
         bclr    #5,d1                   ; upper case
-        cmp.b   #'S',d1
+        cmp.b   #'C',d1
+        bne.s   .nocop
+        moveq   #2,d7
+        bra.s   .noarg
+.nocop: cmp.b   #'S',d1
         bne.s   .noarg
         moveq   #1,d7
 .noarg: move.l  4.w,a6
@@ -44,6 +49,11 @@ start:
         jsr     -552(a6)
         move.l  d0,gfxbase
         beq.s   .closedos
+        cmp.l   #2,d7
+        bne.s   .nocop2
+        bsr     cop
+        bra.s   .done
+.nocop2:
         bsr     info
         tst.l   d7
         beq.s   .done
@@ -288,6 +298,59 @@ modes:  dc.l    $00021000
         dc.w    2,1
         dc.l    0
 
+; ---- COP: display registers written by the copper list on display ----
+cop:
+        movem.l d2-d7/a2-a6,-(sp)
+        move.l  4.w,a6
+        jsr     -132(a6)                ; Forbid
+        move.l  gfxbase(pc),a0
+        move.l  50(a0),a0               ; gb_LOFlist
+        lea     cbuf,a1
+        move.l  a0,d0
+        beq.s   .cempty
+        move.w  #799,d0
+.ccp:   move.w  (a0)+,(a1)+
+        dbf     d0,.ccp
+        bra.s   .ccopied
+.cempty:
+        move.l  #$fffffffe,(a1)
+.ccopied:
+        move.l  4.w,a6
+        jsr     -138(a6)                ; Permit
+        lea     cbuf,a3
+        lea     args,a2
+        move.w  #399,d5
+        moveq   #0,d6                   ; last WAIT
+.clp:   moveq   #0,d0
+        moveq   #0,d1
+        move.w  (a3)+,d0
+        move.w  (a3)+,d1
+        cmp.w   #$ffff,d0
+        bne.s   .cnz
+        cmp.w   #$fffe,d1
+        beq.s   .cdone
+.cnz:   btst    #0,d0
+        beq.s   .cmove
+        move.l  d0,d6
+        bra.s   .cnext
+.cmove: and.w   #$1fe,d0
+        lea     copregs(pc),a0
+.cfind: move.w  (a0)+,d2
+        bmi.s   .cnext
+        cmp.w   d2,d0
+        bne.s   .cfind
+        move.l  d6,(a2)
+        move.l  d0,4(a2)
+        move.l  d1,8(a2)
+        lea     t_cop(pc),a0
+        move.l  a2,a1
+        bsr     printf
+.cnext: dbf     d5,.clp
+.cdone: movem.l (sp)+,d2-d7/a2-a6
+        rts
+
+copregs: dc.w   $08e,$090,$092,$094,$0e0,$100,$102,$104,$106,$108,$10a,$1dc,$1e4,$1fc,-1
+
 ; a0 = long array, a1 = word offsets (-1 ends), a3 = base: sign extended words
 getw:   move.w  (a1)+,d1
         bmi.s   .gend
@@ -332,6 +395,7 @@ t_gb:   dc.b    'GfxBase: MaxDisplayRow %ld MaxDisplayColumn %ld MinDisplayColum
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
+t_cop:  dc.b    'wait %04lx  %03lx = %04lx',10,0
 t_after: dc.b   'SET: %ld PAL modes opened up',10,0
 dosname: dc.b   'dos.library',0
 gfxname: dc.b   'graphics.library',0
@@ -341,3 +405,4 @@ gfxbase: dc.l   0
 count:  dc.l    0
 args:   ds.l    24
 buf:    ds.b    100
+cbuf:   ds.b    1604
