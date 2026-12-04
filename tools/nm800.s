@@ -9,6 +9,7 @@
 ; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
 ; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
 ; 12, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
+; plus MinRow/ViewPositionRange in the MonitorInfo record of each mode
 ; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
 ; laced and not, to that area. Overscan rectangles are relative to the view
 ; position (MonitorInfo ViewPosition, e.g. 108,29 after Overscan prefs).
@@ -243,6 +244,30 @@ patch:
         tst.l   d0
         beq     .mode
         addq.l  #1,count
+        ; MonitorInfo of the mode keeps its own MinRow and ViewPositionRange
+        ; (still 29 and 93,29 after patching pal.monitor)
+        sub.l   a0,a0
+        lea     buf,a1
+        moveq   #96,d0
+        move.l  #DTAG_MNTR,d1
+        move.l  d7,d2
+        jsr     -756(a6)                ; GetDisplayInfoData
+        tst.l   d0
+        beq     .mode
+        lea     buf,a1
+        move.w  #57,28(a1)              ; ViewPositionRange MinX
+        move.w  #12,30(a1)              ; ViewPositionRange MinY
+        move.w  #12,40(a1)              ; MinRow
+        move.l  d7,d0
+        jsr     -726(a6)                ; FindDisplayInfo
+        tst.l   d0
+        beq     .mode
+        move.l  d0,a0
+        lea     buf,a1
+        moveq   #96,d0
+        move.l  #DTAG_MNTR,d1
+        move.l  d7,d2
+        jsr     -750(a6)                ; SetDisplayInfoData
         bra     .mode
 .pout:  move.l  count(pc),d0
         movem.l (sp)+,d2-d7/a2-a6
