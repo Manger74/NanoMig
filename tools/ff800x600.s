@@ -13,6 +13,7 @@
 ;   does not collide with the wide fetch window, hblank 4..56, vblank 0..11.
 ;
 ; Assemble: vasmm68k_mot -Fhunkexe -nosym -o ff800x600 ff800x600.s
+;       or: ./build_ff800x600.sh (GNU as in MRI mode + elf2hunk.py)
 
 CUSTOM   equ $dff000
 DMACONR  equ $002
@@ -52,7 +53,7 @@ PLANESZ  equ BPR*600
 COPOFS   equ 2*PLANESZ          ; two copper lists of 20 bytes each
 MEMSIZE  equ COPOFS+40
 
-        section code,code
+        section code
 
 start:
         move.l  4.w,a6
@@ -259,7 +260,7 @@ regtab:
 vtab:   dc.b    0,$80,12,$08,25,$80,37,$08,50,$80,62,$08,75,$80,87,$08,99,$01
 
 gfxname:
-        dc.b    "graphics.library",0
+        dc.b    'graphics.library',0
         even
 gfxbase: dc.l   0
 oldview: dc.l   0
