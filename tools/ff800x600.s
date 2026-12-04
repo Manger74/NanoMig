@@ -9,8 +9,9 @@
 ;
 ; Timing (NanoMig only, the beam registers differ on real ECS hardware):
 ;   PAL 227 CCK x 312.5 lines, hires interlaced, lines 12..311 of each field,
-;   DDF $18..$D8 = 50 words = 800 pixels. hsync moved to lowres 12..46 so it
-;   does not collide with the wide fetch window, hblank 4..56, vblank 0..11.
+;   DDF $18..$D8 = 50 words = 800 pixels, shown at lowres ~69..469 (measured).
+;   hsync moved to lowres 20..54 so the whole line lies between two hsyncs
+;   and inside the flicker fixer window, hblank 16..60, vblank 0..11.
 ;
 ; Assemble: vasmm68k_mot -Fhunkexe -nosym -o ff800x600 ff800x600.s
 ;       or: ./build_ff800x600.sh (GNU as in MRI mode + elf2hunk.py)
@@ -233,11 +234,11 @@ regtab:
         ; beam registers first (values in CCK / lines), then enable them
         dc.w    HTOTAL,226              ; 227 CCK per line
         dc.w    VTOTAL,311              ; 312 lines (+1 in the long field)
-        dc.w    HSSTRT,6                ; hsync lowres 12..46
-        dc.w    HSSTOP,23
-        dc.w    HCENTER,119             ; half a line after HSSTRT
-        dc.w    HBSTRT,2                ; hblank lowres 4..56
-        dc.w    HBSTOP,28
+        dc.w    HSSTRT,10               ; hsync lowres 20..54
+        dc.w    HSSTOP,27
+        dc.w    HCENTER,123             ; half a line after HSSTRT
+        dc.w    HBSTRT,8                ; hblank lowres 16..60
+        dc.w    HBSTOP,30
         dc.w    VBSTOP,11               ; first visible line 12
         dc.w    BEAMCON0,$11a0          ; VARVBEN|VARHSYEN|VARBEAMEN|PAL
         dc.w    DIWSTRT,$0c21           ; lines 12..311, horizontally wide open
