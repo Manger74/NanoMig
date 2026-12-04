@@ -241,7 +241,9 @@ end
 // or to the external one possibly connected to a M0S Dock
 wire spi_io_din = spi_ext?m0s[1]:spi_dat;
 wire spi_io_ss = spi_ext?m0s[2]:spi_csn;
-wire spi_io_clk = spi_ext?m0s[3]:spi_sclk;
+// syn_keep: the net keeps its name, nanomig_020.sdc puts a clock on it
+wire spi_io_clk /* synthesis syn_keep=1 */;
+assign spi_io_clk = spi_ext?m0s[3]:spi_sclk;
 
 // connect to ws2812 led. The rgb status led costs ~150 luts which the cache
 // plus ide combination needs, so it is dropped when space is tight.
