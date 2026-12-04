@@ -1,12 +1,16 @@
-; nm800.s - NanoMig 800x600: show the display data of PAL:High Res Laced and,
-; with the argument SET, widen its overscan limits (MaxOScan, VideoOScan) to
-; the 800x600 picture of the 800x600_FF core (OSD Screen: 800x600).
+; nm800.s - NanoMig 800x600: show the display data of the PAL monitor and,
+; with the argument SET, open the PAL modes up to the 800x600 picture of the
+; 800x600_FF core (OSD Screen: 800x600).
 ;
-;   nm800       print pal.monitor and PAL:High Res Laced values
-;   nm800 SET   patch, then print again
+;   nm800       print pal.monitor, PAL:High Res and PAL:High Res Laced values
+;   nm800 SET   patch, then print again. Run it before IPrefs.
 ;
-; The 800x600 picture covers DIW $39..$1C9 / lines 12..311, which in the
-; coordinates of the mode (nominal 0,0 = DIW $81,$2C) is -144,-64 .. 655,535.
+; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
+; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
+; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
+; 12) and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
+; laced and not, to that area. Overscan rectangles are relative to the view
+; position (MonitorInfo ViewPosition, e.g. 108,29 after Overscan prefs).
 ;
 ; Build: ./build_ff800x600.sh nm800
 
@@ -89,12 +93,28 @@ info:
         move.l  #MODEID,d2
         jsr     -756(a6)                ; GetDisplayInfoData
         tst.l   d0
-        beq.s   .mntr
+        beq.s   .dims2
         lea     buf,a3
         move.l  a2,a0
         lea     dimtab(pc),a1
         bsr     getw
         lea     t_dims(pc),a0
+        move.l  a2,a1
+        bsr     printf
+.dims2: move.l  gfxbase(pc),a6          ; PAL:High Res, used by Overscan prefs
+        sub.l   a0,a0
+        lea     buf,a1
+        moveq   #88,d0
+        move.l  #DTAG_DIMS,d1
+        move.l  #$00029000,d2
+        jsr     -756(a6)
+        tst.l   d0
+        beq.s   .mntr
+        lea     buf,a3
+        move.l  a2,a0
+        lea     dimtab2(pc),a1
+        bsr     getw
+        lea     t_dims2(pc),a0
         move.l  a2,a1
         bsr     printf
 .mntr:  move.l  gfxbase(pc),a6
@@ -116,39 +136,108 @@ info:
 .out:   movem.l (sp)+,d2-d7/a2-a6
         rts
 
-; ---- SET: new MaxOScan and VideoOScan, d0 = result of SetDisplayInfoData ----
+; ---- SET: patch pal.monitor and the PAL modes, d0 = number of modes set ----
 patch:
         movem.l d2-d7/a2-a6,-(sp)
-        moveq   #0,d7
+        moveq   #0,d6
+        move.l  d6,count
+        move.l  4.w,a6
+        jsr     -132(a6)                ; Forbid
         move.l  gfxbase(pc),a6
+        sub.l   a1,a1
+        move.l  #MODEID,d0
+        jsr     -714(a6)                ; OpenMonitor
+        tst.l   d0
+        beq     .pnomon
+        move.l  d0,a0
+        move.w  #57,82(a0)              ; DeniseMinDisplayColumn
+        move.w  #457,38(a0)             ; DeniseMaxDisplayColumn
+        move.w  #12,42(a0)              ; min_row
+        move.w  #57,66(a0)              ; ms_LegalView MinX
+        move.w  #12,68(a0)              ; ms_LegalView MinY
+        jsr     -720(a6)                ; CloseMonitor(a0)
+.pnomon: move.l  4.w,a6
+        jsr     -138(a6)                ; Permit
+        move.l  gfxbase(pc),a6          ; view position of the monitor
+        sub.l   a0,a0
+        lea     buf,a1
+        moveq   #96,d0
+        move.l  #DTAG_MNTR,d1
+        move.l  #MODEID,d2
+        jsr     -756(a6)                ; GetDisplayInfoData
+        tst.l   d0
+        beq     .pout
+        lea     buf,a1
+        move.w  20(a1),d4               ; d4 = view x (lowres)
+        move.w  22(a1),d5               ; d5 = view y (lines)
+        lea     modes(pc),a2
+.mode:  move.l  (a2)+,d7                ; d7 = mode id, 0 ends
+        beq     .pout
+        move.w  (a2)+,d6                ; d6 = x shift (0 lores, 1 hires, 2 shres)
+        move.w  (a2)+,d3                ; d3 = y shift (1 laced)
         sub.l   a0,a0
         lea     buf,a1
         moveq   #88,d0
         move.l  #DTAG_DIMS,d1
-        move.l  #MODEID,d2
+        move.l  d7,d2
         jsr     -756(a6)                ; GetDisplayInfoData
         tst.l   d0
-        beq.s   .pout
+        beq     .mode
         lea     buf,a1
-        lea     newrect(pc),a0
-        move.l  (a0),34(a1)             ; MaxOScan
-        move.l  4(a0),38(a1)
-        move.l  (a0),42(a1)             ; VideoOScan
-        move.l  4(a0),46(a1)
-        move.l  #MODEID,d0
+        move.w  #57,d0                  ; MinX
+        sub.w   d4,d0
+        asl.w   d6,d0
+        move.w  d0,34(a1)
+        move.w  d0,42(a1)
+        move.w  #12,d0                  ; MinY
+        sub.w   d5,d0
+        asl.w   d3,d0
+        move.w  d0,36(a1)
+        move.w  d0,44(a1)
+        move.w  #457,d0                 ; MaxX
+        sub.w   d4,d0
+        asl.w   d6,d0
+        subq.w  #1,d0
+        move.w  d0,38(a1)
+        move.w  d0,46(a1)
+        move.w  #312,d0                 ; MaxY
+        sub.w   d5,d0
+        asl.w   d3,d0
+        subq.w  #1,d0
+        move.w  d0,40(a1)
+        move.w  d0,48(a1)
+        move.l  d7,d0
         jsr     -726(a6)                ; FindDisplayInfo
         tst.l   d0
-        beq.s   .pout
+        beq     .mode
         move.l  d0,a0
         lea     buf,a1
         moveq   #88,d0
         move.l  #DTAG_DIMS,d1
-        move.l  #MODEID,d2
+        move.l  d7,d2
         jsr     -750(a6)                ; SetDisplayInfoData (private, V36)
-        move.l  d0,d7
-.pout:   move.l  d7,d0
+        tst.l   d0
+        beq     .mode
+        addq.l  #1,count
+        bra     .mode
+.pout:  move.l  count(pc),d0
         movem.l (sp)+,d2-d7/a2-a6
         rts
+
+; PAL modes: id, x shift, y shift
+modes:  dc.l    $00021000
+        dc.w    0,0
+        dc.l    $00021004
+        dc.w    0,1
+        dc.l    $00029000
+        dc.w    1,0
+        dc.l    $00029004
+        dc.w    1,1
+        dc.l    $00029020
+        dc.w    2,0
+        dc.l    $00029024
+        dc.w    2,1
+        dc.l    0
 
 ; a0 = long array, a1 = word offsets (-1 ends), a3 = base: sign extended words
 getw:   move.w  (a1)+,d1
@@ -166,13 +255,13 @@ printf: move.l  dosbase(pc),a6
         jsr     -954(a6)                ; VPrintf
         rts
 
-newrect: dc.w   -144,-64,655,535
-
 ; MonitorSpec: total_rows, total_colorclocks, DeniseMaxDisplayColumn,
 ; BeamCon0, min_row, ms_xoffset, ms_yoffset, ms_LegalView, DeniseMinDisplayColumn
 mstab:  dc.w    34,36,38,40,42,62,64,66,68,70,72,82,-1
 ; DimensionInfo: MaxRaster, Nominal, MaxOScan, VideoOScan, TxtOScan, StdOScan
 dimtab: dc.w    22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,-1
+; PAL:High Res: MaxOScan, TxtOScan
+dimtab2: dc.w   34,36,38,40,50,52,54,56,-1
 ; MonitorInfo: ViewPosition, ViewPositionRange, TotalRows, TotalColorClocks,
 ; MinRow, DefaultViewPosition
 mitab:  dc.w    20,22,28,30,32,34,36,38,40,80,82,-1
@@ -186,13 +275,15 @@ t_dims: dc.b    'PAL:High Res Laced MaxRaster %ldx%ld',10
         dc.b    '  VideoOScan %ld,%ld-%ld,%ld',10
         dc.b    '  TxtOScan   %ld,%ld-%ld,%ld',10
         dc.b    '  StdOScan   %ld,%ld-%ld,%ld',10,0
+t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
-t_after: dc.b   'SetDisplayInfoData: %ld',10,0
+t_after: dc.b   'SET: %ld PAL modes opened up',10,0
 dosname: dc.b   'dos.library',0
 gfxname: dc.b   'graphics.library',0
         even
 dosbase: dc.l   0
 gfxbase: dc.l   0
+count:  dc.l    0
 args:   ds.l    24
 buf:    ds.b    100
