@@ -9,7 +9,8 @@
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
 ; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
 ; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
-; 12, in every PAL MonitorSpec of gb_MonitorList, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
+; 12, gives pal.monitor a SpecialMonitor (hblank 8-28, vblank 0-12 lines),
+; in every PAL MonitorSpec of gb_MonitorList, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
 ; plus MinRow/ViewPositionRange in the MonitorInfo record of each mode
 ; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
 ; laced and not, to that area. Overscan rectangles are relative to the view
@@ -248,7 +249,39 @@ patch:
         move.w  #12,42(a0)              ; min_row
         move.w  #57,66(a0)              ; ms_LegalView MinX
         move.w  #12,68(a0)              ; ms_LegalView MinY
+        move.l  a0,a4                   ; a4 = pal.monitor
         jsr     -720(a6)                ; CloseMonitor(a0)
+        ; Without a SpecialMonitor graphics clips DIWSTRT to the fixed PAL
+        ; blanking ($5D/$1D). DblPAL has one: DeniseMin/min_row follow its
+        ; hblank/vblank (CCK, lines*clocks). Give pal.monitor one with our
+        ; timing and DblPAL's do_monitor. BeamCon0 stays $20, so the core's
+        ; fixed 800x600 timing is used, not the beam registers.
+        tst.l   44(a4)                  ; ms_Special already set?
+        bne     .pnomon
+        move.l  384(a6),a1              ; find do_monitor in gb_MonitorList
+.pfs:   tst.l   (a1)
+        beq     .pnomon
+        move.l  44(a1),d0
+        bne.s   .pfsok
+        move.l  (a1),a1
+        bra.s   .pfs
+.pfsok: move.l  d0,a1
+        move.l  26(a1),d6               ; d6 = do_monitor
+        moveq   #3,d0                   ; SPECIAL_MONITOR_TYPE
+        jsr     -660(a6)                ; GfxNew
+        tst.l   d0
+        beq     .pnomon
+        move.l  d0,a0
+        move.l  d6,26(a0)               ; do_monitor
+        move.w  #8,42(a0)               ; hblank CCK 8..28 (lowres 16..56)
+        move.w  #28,44(a0)
+        move.w  #0,46(a0)               ; vblank lines 0..12 (*226)
+        move.w  #12*226,48(a0)
+        move.w  #10,50(a0)              ; hsync CCK 10..27 (lowres 20..54)
+        move.w  #27,52(a0)
+        move.w  #2*226,54(a0)           ; vsync lines 2..5 (*226)
+        move.w  #5*226,56(a0)
+        move.l  a0,44(a4)               ; ms_Special (inside Forbid)
 .pnomon:
         ; COP showed DIWSTRT $1D5D: graphics still clips at 93/29, maybe
         ; from another MonitorSpec - patch every PAL one in gb_MonitorList
