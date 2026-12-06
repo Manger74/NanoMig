@@ -358,6 +358,35 @@ patch:
         beq     .pout
         move.w  (a2)+,d6                ; d6 = x shift (0 lores, 1 hires, 2 shres)
         move.w  (a2)+,d3                ; d3 = y shift (1 laced)
+        ; MonitorInfo of the mode keeps its own MinRow and ViewPositionRange
+        ; (still 29 and 93,29 after patching pal.monitor)
+        sub.l   a0,a0
+        lea     buf,a1
+        moveq   #96,d0
+        move.l  #DTAG_MNTR,d1
+        move.l  d7,d2
+        jsr     -756(a6)                ; GetDisplayInfoData
+        tst.l   d0
+        beq     .mdims
+        lea     buf,a1
+        move.w  d4,20(a1)               ; ViewPosition 57,12
+        move.w  d5,22(a1)
+        move.w  #57,28(a1)              ; ViewPositionRange MinX
+        move.w  #12,30(a1)              ; ViewPositionRange MinY
+        move.w  #12,40(a1)              ; MinRow
+        move.l  d7,d0
+        jsr     -726(a6)                ; FindDisplayInfo
+        tst.l   d0
+        beq     .mdims
+        move.l  d0,a0
+        lea     buf,a1
+        moveq   #96,d0
+        move.l  #DTAG_MNTR,d1
+        move.l  d7,d2
+        jsr     -750(a6)                ; SetDisplayInfoData
+        ; REC: the mode record converts VideoOScan with the view position of
+        ; MonitorInfo at the time of the call - so set that first
+.mdims:
         sub.l   a0,a0
         lea     buf,a1
         moveq   #88,d0
@@ -410,32 +439,6 @@ patch:
         tst.l   d0
         beq     .mode
         addq.l  #1,count
-        ; MonitorInfo of the mode keeps its own MinRow and ViewPositionRange
-        ; (still 29 and 93,29 after patching pal.monitor)
-        sub.l   a0,a0
-        lea     buf,a1
-        moveq   #96,d0
-        move.l  #DTAG_MNTR,d1
-        move.l  d7,d2
-        jsr     -756(a6)                ; GetDisplayInfoData
-        tst.l   d0
-        beq     .mode
-        lea     buf,a1
-        move.w  d4,20(a1)               ; ViewPosition 57,12
-        move.w  d5,22(a1)
-        move.w  #57,28(a1)              ; ViewPositionRange MinX
-        move.w  #12,30(a1)              ; ViewPositionRange MinY
-        move.w  #12,40(a1)              ; MinRow
-        move.l  d7,d0
-        jsr     -726(a6)                ; FindDisplayInfo
-        tst.l   d0
-        beq     .mode
-        move.l  d0,a0
-        lea     buf,a1
-        moveq   #96,d0
-        move.l  #DTAG_MNTR,d1
-        move.l  d7,d2
-        jsr     -750(a6)                ; SetDisplayInfoData
         bra     .mode
 .pout:  ; graphics opens the window at the View origin: Intuition's ViewLord
         ; still had 93,29 after the MonitorInfo patch (COP: DIWSTRT $1D5D)
