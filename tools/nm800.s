@@ -109,7 +109,7 @@ info:
 .novl:  move.l  gfxbase(pc),a3          ; all MonitorSpecs
         move.l  384(a3),a3
 .iml:   tst.l   (a3)
-        beq.s   .imlend
+        beq     .imlend
         move.l  10(a3),d0               ; ln_Name
         bne.s   .imln
         lea     t_noname(pc),a0
@@ -122,8 +122,41 @@ info:
         lea     t_ml(pc),a0
         move.l  a2,a1
         bsr     printf
-        move.l  (a3),a3
-        bra.s   .iml
+        moveq   #0,d0                   ; flags, BeamCon0, clocks, vectors
+        move.w  24(a3),d0
+        move.l  d0,(a2)
+        move.w  40(a3),d0
+        move.l  d0,4(a2)
+        move.w  36(a3),d0
+        move.l  d0,8(a2)
+        move.l  44(a3),12(a2)           ; ms_Special
+        move.l  50(a3),16(a2)           ; ms_transform
+        move.l  54(a3),20(a2)           ; ms_translate
+        move.l  58(a3),24(a2)           ; ms_scale
+        move.l  74(a3),28(a2)           ; ms_maxoscan
+        move.l  78(a3),32(a2)           ; ms_videoscan
+        lea     t_ml2(pc),a0
+        move.l  a2,a1
+        bsr     printf
+        move.l  44(a3),d0               ; SpecialMonitor
+        beq     .imlnx
+        move.l  d0,a0
+        move.l  26(a0),(a2)             ; do_monitor
+        move.l  30(a0),4(a2)            ; reserved1..3
+        move.l  34(a0),8(a2)
+        move.l  38(a0),12(a2)
+        lea     42(a0),a0               ; hblank, vblank, hsync, vsync
+        lea     16(a2),a1
+        moveq   #7,d1
+.ispm:  moveq   #0,d0
+        move.w  (a0)+,d0
+        move.l  d0,(a1)+
+        dbf     d1,.ispm
+        lea     t_spm(pc),a0
+        move.l  a2,a1
+        bsr     printf
+.imlnx: move.l  (a3),a3
+        bra     .iml
 .imlend:
         move.l  gfxbase(pc),a6
         sub.l   a1,a1
@@ -471,6 +504,10 @@ t_dims: dc.b    'PAL:High Res Laced MaxRaster %ldx%ld',10
 t_gb:   dc.b    'GfxBase: MaxDisplayRow %ld MaxDisplayColumn %ld MinDisplayColumn %ld',10
         dc.b    '  TopLine %ld MonitorVBlank %ld-%ld current_monitor %lx',10,0
 t_ml:   dc.b    '  %s @%lx rows %ld DeniseMin %ld min_row %ld LegalView %ld,%ld',10,0
+t_ml2:  dc.b    '    flags %lx BeamCon0 %lx clocks %ld Special %lx',10
+        dc.b    '    transform %lx translate %lx scale %lx maxoscan %lx videoscan %lx',10,0
+t_spm:  dc.b    '    do_monitor %lx res %lx %lx %lx',10
+        dc.b    '    hblank %ld-%ld vblank %ld-%ld hsync %ld-%ld vsync %ld-%ld',10,0
 t_noname: dc.b  '?',0
 t_vl:   dc.b    '  Intuition ViewLord DxOffset %ld DyOffset %ld',10,0
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
