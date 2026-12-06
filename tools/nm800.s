@@ -5,6 +5,7 @@
 ;   nm800       print pal.monitor, PAL:High Res and PAL:High Res Laced values
 ;   nm800 SET   patch, then print again. Run it before IPrefs.
 ;   nm800 VAR   like SET, plus pal.monitor BeamCon0 $11A0 (programmable timing)
+;   nm800 REC   dump the private DisplayInfo records of PAL Hires (laced)
 ;   nm800 COP   print the display registers in the active copper list
 ;
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
@@ -39,7 +40,11 @@ start:
         bne.s   .nocop
         moveq   #2,d7
         bra.s   .noarg
-.nocop: cmp.b   #'V',d1
+.nocop: cmp.b   #'R',d1
+        bne.s   .norec
+        moveq   #4,d7
+        bra.s   .noarg
+.norec: cmp.b   #'V',d1
         bne.s   .novar
         move.b  #1,varflag
         moveq   #1,d7
@@ -62,6 +67,14 @@ start:
         moveq   #39,d0
         jsr     -552(a6)
         move.l  d0,intbase
+        cmp.l   #4,d7
+        bne.s   .norec2
+        move.l  #MODEID,d4
+        bsr     rec
+        move.l  #$00029000,d4
+        bsr     rec
+        bra     .done
+.norec2:
         cmp.l   #2,d7
         bne.s   .nocop2
         bsr     cop
@@ -456,6 +469,38 @@ modes:  dc.l    $00021000
         dc.w    2,1
         dc.l    0
 
+; ---- REC: raw words of the DisplayInfo record (handle) of mode d4 ----
+; VAR and the SpecialMonitor did not move DIWSTRT either, so look for the
+; clip (93/29 = $5D/$1D) in graphics' private mode record
+rec:
+        movem.l d2-d7/a2-a6,-(sp)
+        move.l  gfxbase(pc),a6
+        move.l  d4,d0
+        jsr     -726(a6)                ; FindDisplayInfo
+        lea     args,a2
+        move.l  d4,(a2)
+        move.l  d0,4(a2)
+        move.l  d0,a3
+        lea     t_rec(pc),a0
+        move.l  a2,a1
+        bsr     printf
+        move.l  a3,d0
+        beq.s   .rout
+        moveq   #11,d5                  ; 12 lines of 8 words = 192 bytes
+.rln:   move.l  a3,(a2)
+        lea     4(a2),a1
+        moveq   #7,d1
+.rw:    moveq   #0,d0
+        move.w  (a3)+,d0
+        move.l  d0,(a1)+
+        dbf     d1,.rw
+        lea     t_recl(pc),a0
+        move.l  a2,a1
+        bsr     printf
+        dbf     d5,.rln
+.rout:  movem.l (sp)+,d2-d7/a2-a6
+        rts
+
 ; ---- COP: display registers written by the copper list on display ----
 cop:
         movem.l d2-d7/a2-a6,-(sp)
@@ -563,6 +608,8 @@ t_vl:   dc.b    '  Intuition ViewLord DxOffset %ld DyOffset %ld',10,0
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
+t_rec:  dc.b    'mode %08lx record @%lx',10,0
+t_recl: dc.b    '%06lx: %04lx %04lx %04lx %04lx %04lx %04lx %04lx %04lx',10,0
 t_cop:  dc.b    'wait %04lx  %03lx = %04lx',10,0
 t_after: dc.b   'SET: %ld PAL modes opened up',10,0
 dosname: dc.b   'dos.library',0
