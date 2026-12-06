@@ -91,6 +91,14 @@ wire [8:0]  kn    = zero_next ? 9'd0 : k + 9'd1;
 wire [9:0]  rrow  = {1'b0, kn} + {9'd0, ~lof} - K0;   // row to prefetch
 wire [9:0]  wrow  = {1'b0, k} - K0;                   // row of captured line
 
+// word address of row k-K0 in units of 8 words (WPL = W*3/8 is a multiple
+// of 8), kept as a running sum instead of multiplying
+localparam [13:0] W8  = WPL / 8;
+localparam [13:0] RA0 = -(K0 * W8);      // address of k = 0
+reg  [13:0] kaddr = RA0;                 // = wrow * WPL / 8
+wire [13:0] raddr = zero_next ? RA0 + (lof ? 14'd0 : W8)
+                              : kaddr + (lof ? W8 : 2*W8);  // = rrow * WPL / 8
+
 // ---------------- transfer scheduling ----------------
 reg [1:0] rv = 2'b00;        // read bank holds valid data
 reg [1:0] rdS = 2'b00, wrS = 2'b00;
@@ -106,6 +114,7 @@ always @(posedge clk) begin
   if (hss) begin
     per       <= ~per;
     k         <= kn;
+    kaddr     <= zero_next ? RA0 : kaddr + W8;
     zero_next <= 1'b0;
     weave     <= en && ilace;
     overrun   <= rd_busy || wr_busy;
@@ -118,14 +127,14 @@ always @(posedge clk) begin
     if (en && ilace && rrow < H && !rd_busy) begin
       rv[~per] <= 1'b1;
       rd_req   <= ~rd_req;
-      rd_addr  <= rrow[8:0] * WPL;
+      rd_addr  <= {raddr, 3'd0};
       rd_idx   <= {~per, 9'd0};
     end
 
     // write line captured during the line just finished
     if (weave && wrow < H && !wr_busy) begin
       wr_req   <= ~wr_req;
-      wr_addr  <= wrow[8:0] * WPL;
+      wr_addr  <= {kaddr, 3'd0};
       wr_idx   <= {per, 9'd0};
     end
   end
@@ -135,27 +144,30 @@ always @(posedge clk) begin
     lof   <= !mid;
     chg   <= lof == mid;       // field type changed
     ilace <= lof == mid && chg; // ... twice in a row
-    if (pos < 11'd454) k <= 9'd0;
+    if (pos < 11'd454) begin k <= 9'd0; kaddr <= RA0; end
     else zero_next <= 1'b1;
   end
 end
 
 // ---------------- capture current line ----------------
-// pixel q = 8g+i, word 3g+0 complete at i=2, 3g+1 at i=5, 3g+2 at i=7
+// pixel q = 8g+i, word 3g+0 complete at i=2, 3g+1 at i=5, 3g+2 at i=7.
+// The words are written in order, wn counts them from pixel 0 (= 3g+n).
 wire [9:0]  q   = wr_ptr[10:1] - X0;
 wire [11:0] px  = {pix_in[14:11], pix_in[9:6], pix_in[4:1]};
-wire [8:0]  g3  = {q[9:3], 1'b0} + q[9:3];
+reg  [8:0]  wn;
 reg  [11:0] pa, pb;
 reg  [7:0]  pc;
 always @(posedge clk)
-  if (wr_ptr[0])
+  if (wr_ptr[0]) begin
+    if (q == 10'd0) wn <= 9'd0;
     case (q[2:0])
       3'd0, 3'd3, 3'd6: pa <= px;
       3'd1, 3'd4:       pb <= px;
-      3'd2: begin wbuf[{per, g3}]        <= {px[7:0], pb, pa};           pc <= {4'd0, px[11:8]}; end
-      3'd5: begin wbuf[{per, g3 + 9'd1}] <= {px[3:0], pb, pa, pc[3:0]}; pc <= px[11:4]; end
-      3'd7:       wbuf[{per, g3 + 9'd2}] <= {px, pa, pc};
+      3'd2: begin wbuf[{per, wn}] <= {px[7:0], pb, pa};           pc <= {4'd0, px[11:8]}; wn <= wn + 9'd1; end
+      3'd5: begin wbuf[{per, wn}] <= {px[3:0], pb, pa, pc[3:0]}; pc <= px[11:4];         wn <= wn + 9'd1; end
+      3'd7: begin wbuf[{per, wn}] <= {px, pa, pc};                                       wn <= wn + 9'd1; end
     endcase
+  end
 
 // ---------------- output previous field ----------------
 // pixel q starts at bit 12q: word w = 3q/8, shift 4*(3q mod 8)
