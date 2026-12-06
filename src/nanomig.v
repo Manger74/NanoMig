@@ -1290,61 +1290,72 @@ always @(posedge clk_sys, posedge reset) begin
 end   
 
 // IDE identify device reply
-// Constant IDENTIFY words come from a block ROM, only the drive geometry is
-// multiplexed. The ROM is addressed with the word of the next write
-// (ide_exec_cnt[8:1] + ide_exec_cnt[0]): data is written on even counts and
-// the counter steps by one per clock, so the registered output is ready then.
-// Word 0 is written right after the counter was cleared and is taken directly.
-wire [7:0] id_w = ide_exec_cnt[8:1];
-reg [15:0] id_rom_q /* synthesis syn_romstyle = "block_rom" */;
-always @(posedge clk_sys)
-  case (id_w + {7'd0, ide_exec_cnt[0]})
-    8'd0: id_rom_q <= 16'h0040;
-    8'd10: id_rom_q <= "AO";
-    8'd11: id_rom_q <= "HD";
-    8'd12: id_rom_q <= "00";
-    8'd13: id_rom_q <= "00";
-    8'd14: id_rom_q <= "0 ";
-    8'd15: id_rom_q <= "  ";
-    8'd16: id_rom_q <= "  ";
-    8'd17: id_rom_q <= "  ";
-    8'd18: id_rom_q <= "  ";
-    8'd19: id_rom_q <= "  ";
-    8'd20: id_rom_q <= 16'd3;
-    8'd21: id_rom_q <= 16'd512;
-    8'd22: id_rom_q <= 16'd4;
-    8'd47: id_rom_q <= 16'h8020;
-    8'd48: id_rom_q <= 16'd1;
-    8'd49: id_rom_q <= 16'b0000_0000_0000_0000;
-    8'd50: id_rom_q <= 16'h4001;
-    8'd51: id_rom_q <= 16'h0200;
-    8'd52: id_rom_q <= 16'h0200;
-    8'd53: id_rom_q <= 16'h0007;
-    8'd59: id_rom_q <= 16'h110;
-    8'd65: id_rom_q <= 16'd120;
-    8'd66: id_rom_q <= 16'd120;
-    8'd67: id_rom_q <= 16'd120;
-    8'd68: id_rom_q <= 16'd120;
-    8'd80: id_rom_q <= 16'h007E;
-    8'd82: id_rom_q <= 16'b0100_0010_0000_0000;
-    8'd83: id_rom_q <= 16'b0111_0000_0000_0000;
-    8'd84: id_rom_q <= 16'b0100_0000_0000_0000;
-    8'd85: id_rom_q <= 16'b0100_0010_0000_0000;
-    8'd86: id_rom_q <= 16'b0111_0000_0000_0000;
-    8'd87: id_rom_q <= 16'b0100_0000_0000_0000;
-    8'd93: id_rom_q <= 16'b0110_0011_0000_1011;
-    8'd27, 8'd28, 8'd29, 8'd30, 8'd31, 8'd32, 8'd33, 8'd34, 8'd35, 8'd36, 8'd37, 8'd38, 8'd39, 8'd40, 8'd41, 8'd42, 8'd43, 8'd44, 8'd45, 8'd46: id_rom_q <= "  ";
-    default: id_rom_q <= 16'h0000;
-  endcase
-
 wire [15:0] ide_identify_data =
-	    (id_w ==  8'd0)?16'h0040:  //word 0 -> bit 6 = fixed drive
-	    (id_w ==  8'd1 || id_w == 8'd54)?cylinders[ide_drv]: //words 1, 54
-	    (id_w ==  8'd3 || id_w == 8'd55)?heads[ide_drv]:     //words 3, 55
-	    (id_w ==  8'd6 || id_w == 8'd56)?sectors[ide_drv]:   //words 6, 56
-	    (id_w == 8'd57)?total_sectors[ide_drv][15:0]:        //word 57
-	    (id_w == 8'd58)?total_sectors[ide_drv][31:16]:       //word 58
-	    id_rom_q;
+	    (ide_exec_cnt[8:1] ==  8'd0)?16'h0040:  //word 0 -> bit 6 = fixed drive
+	    (ide_exec_cnt[8:1] ==  8'd1)?cylinders[ide_drv]: //word 1
+	    //word 2 reserved
+	    (ide_exec_cnt[8:1] ==  8'd3)?heads[ide_drv]:  //word 3
+	    //word 4 obsolete
+	    //word 5 obsolete
+	    (ide_exec_cnt[8:1] ==  8'd6)?sectors[ide_drv]:   //word 6
+	    //word 7 vendor specific
+	    //word 8 vendor specific
+	    //word 9 vendor specific
+	    (ide_exec_cnt[8:1] == 8'd10)?"AO":	//word 10
+	    (ide_exec_cnt[8:1] == 8'd11)?"HD":	//word 11
+	    (ide_exec_cnt[8:1] == 8'd12)?"00":	//word 12
+	    (ide_exec_cnt[8:1] == 8'd13)?"00":	//word 13
+	    (ide_exec_cnt[8:1] == 8'd14)?"0 ":	//word 14
+	    (ide_exec_cnt[8:1] == 8'd15)?"  ":	//word 15
+	    (ide_exec_cnt[8:1] == 8'd16)?"  ":	//word 16
+	    (ide_exec_cnt[8:1] == 8'd17)?"  ":	//word 17
+	    (ide_exec_cnt[8:1] == 8'd18)?"  ":	//word 18
+	    (ide_exec_cnt[8:1] == 8'd19)?"  ":	//word 19
+	    (ide_exec_cnt[8:1] == 8'd20)?16'd3:	//word 20 buffer type
+	    (ide_exec_cnt[8:1] == 8'd21)?16'd512:	//word 21 cache size
+	    (ide_exec_cnt[8:1] == 8'd22)?16'd4:	//word 22 number of ecc bytes
+	    //words 23..26 firmware revision
+	    ((ide_exec_cnt[8:1] >= 8'd27)&&(ide_exec_cnt[8:1] <= 8'd46))?"  ": //words 27..46 model number
+	    (ide_exec_cnt[8:1] == 8'd47)?16'h8020:	//word 47 max multiple sectors
+	    (ide_exec_cnt[8:1] == 8'd48)?16'd1:	//word 48 dword io
+	    (ide_exec_cnt[8:1] == 8'd49)?16'b0000_0000_0000_0000: // 9 - word 49 lba not supported
+	    (ide_exec_cnt[8:1] == 8'd50)?16'h4001:	//word 50 reserved
+	    (ide_exec_cnt[8:1] == 8'd51)?16'h0200:	//word 51 pio timing
+	    (ide_exec_cnt[8:1] == 8'd52)?16'h0200:	//word 52 pio timing
+	    (ide_exec_cnt[8:1] == 8'd53)?16'h0007:	//word 53 valid fields
+	    (ide_exec_cnt[8:1] == 8'd54)?cylinders[ide_drv]:     //word 54
+	    (ide_exec_cnt[8:1] == 8'd55)?heads[ide_drv]:	        //word 55
+	    (ide_exec_cnt[8:1] == 8'd56)?sectors[ide_drv]:       //word 56
+	    (ide_exec_cnt[8:1] == 8'd57)?total_sectors[ide_drv][15:0]://word 57
+	    (ide_exec_cnt[8:1] == 8'd58)?total_sectors[ide_drv][31:16]://word 58
+	    (ide_exec_cnt[8:1] == 8'd59)?16'h110:	//word 59 multiple sectors
+	    //word 60 LBA-28
+	    //word 61 LBA-28
+	    //word 62 single word dma modes
+	    //word 63 multiple word dma modes
+	    //word 64 pio modes
+	    (ide_exec_cnt[8:1] == 8'd65)?16'd120:       //word 65..68
+	    (ide_exec_cnt[8:1] == 8'd66)?16'd120:
+	    (ide_exec_cnt[8:1] == 8'd67)?16'd120:
+	    (ide_exec_cnt[8:1] == 8'd68)?16'd120:
+	    //word 69..79
+	    (ide_exec_cnt[8:1] == 8'd80)?16'h007E:	//word 80 ata modes
+	    //word 81 minor version number
+	    (ide_exec_cnt[8:1] == 8'd82)?16'b0100_0010_0000_0000: // 14, 9 - word 82 supported commands
+	    (ide_exec_cnt[8:1] == 8'd83)?16'b0111_0000_0000_0000: // 14, 13, 12 - word 83
+	    (ide_exec_cnt[8:1] == 8'd84)?16'b0100_0000_0000_0000: // 14 - word 84
+	    (ide_exec_cnt[8:1] == 8'd85)?16'b0100_0010_0000_0000: // 14, 9 - word 85
+	    (ide_exec_cnt[8:1] == 8'd86)?16'b0111_0000_0000_0000: // 14, 13, 12 - word 86
+	    (ide_exec_cnt[8:1] == 8'd87)?16'b0100_0000_0000_0000: // 14 - word 87
+	    //word 88
+	    //word 89..92
+	    (ide_exec_cnt[8:1] == 8'd93)?16'b0110_0011_0000_1011: // 14, 13, 9, 8, 3, 1, 0 - word 93
+	    //word 94..99
+	    //word 100 LBA-48
+	    //word 101 LBA-48
+	    //word 102 LBA-48
+	    //word 103 LBA-48
+	    16'h0000;
       
 wire [4:0] ide_address = { 1'b0,                                // only support ide0
 	   (ide_exec == IDE_EXEC_SET_CONFIG)?4'd6:              // config is management register 6
