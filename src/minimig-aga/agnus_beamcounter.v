@@ -241,17 +241,26 @@ wire [10:0] vbstop_d  = pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
 `endif
 
 // programmable display mode values
-wire [ 8:0] htotal  =             varbeamen ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
-wire [ 8:0] hsstrt  = varhsyen && varbeamen ? hsstrt_reg  : hsstrt_d;
-wire [ 8:0] hsstop  = varhsyen && varbeamen ? hsstop_reg  : hsstop_d;
-wire [ 8:0] hcenter = varhsyen && varbeamen ? hcenter_reg : hcenter_d;
-wire [ 8:0] hbstrt  =             varbeamen ? hbstrt_reg  : hbstrt_d;
-wire [ 8:0] hbstop  =             varbeamen ? hbstop_reg  : hbstop_d;
-wire [10:0] vtotal  =             varbeamen ? vtotal_reg  : pal ? VTOTAL_PAL_VAL : VTOTAL_NTSC_VAL;
-wire [10:0] vsstrt  = varvsyen && varbeamen ? vsstrt_reg  : VSSTRT_VAL[10:0];
-wire [10:0] vsstop  = varvsyen && varbeamen ? vsstop_reg  : VSSTOP_VAL[10:0];
-//wire [10:0] vbstrt  = varvben  && varbeamen ? vbstrt_reg  : VBSTRT_VAL[10:0];
-wire [10:0] vbstop  = varvben  && varbeamen ? vbstop_reg  : vbstop_d;
+// In the 800x600 screen HDMI needs the PAL frame and the fixed wide timing:
+// graphics.library programs its own values once it sees a programmable
+// monitor (VTOTAL off by one rolled the picture), so ignore them there.
+// harddis_out still follows VARBEAMEN (no hard DDF limits).
+`ifdef ENABLE_FLICKER_FIXER
+wire varbeam = varbeamen && !(wide && pal);
+`else
+wire varbeam = varbeamen;
+`endif
+wire [ 8:0] htotal  =             varbeam ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
+wire [ 8:0] hsstrt  = varhsyen && varbeam ? hsstrt_reg  : hsstrt_d;
+wire [ 8:0] hsstop  = varhsyen && varbeam ? hsstop_reg  : hsstop_d;
+wire [ 8:0] hcenter = varhsyen && varbeam ? hcenter_reg : hcenter_d;
+wire [ 8:0] hbstrt  =             varbeam ? hbstrt_reg  : hbstrt_d;
+wire [ 8:0] hbstop  =             varbeam ? hbstop_reg  : hbstop_d;
+wire [10:0] vtotal  =             varbeam ? vtotal_reg  : pal ? VTOTAL_PAL_VAL : VTOTAL_NTSC_VAL;
+wire [10:0] vsstrt  = varvsyen && varbeam ? vsstrt_reg  : VSSTRT_VAL[10:0];
+wire [10:0] vsstop  = varvsyen && varbeam ? vsstop_reg  : VSSTOP_VAL[10:0];
+//wire [10:0] vbstrt  = varvben  && varbeam ? vbstrt_reg  : VBSTRT_VAL[10:0];
+wire [10:0] vbstop  = varvben  && varbeam ? vbstop_reg  : vbstop_d;
 
 assign htotal_out    = htotal;
 assign harddis_out   = harddis || varbeamen || varvben;
