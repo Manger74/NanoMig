@@ -51,6 +51,10 @@ start:
         jsr     -552(a6)
         move.l  d0,gfxbase
         beq.s   .closedos
+        lea     intname(pc),a1
+        moveq   #39,d0
+        jsr     -552(a6)
+        move.l  d0,intbase
         cmp.l   #2,d7
         bne.s   .nocop2
         bsr     cop
@@ -66,7 +70,11 @@ start:
         bsr     printf
         bsr     info
 .done:  move.l  4.w,a6
-        move.l  gfxbase(pc),a1
+        move.l  intbase(pc),a1
+        move.l  a1,d0
+        beq.s   .noint
+        jsr     -414(a6)
+.noint: move.l  gfxbase(pc),a1
         jsr     -414(a6)                ; CloseLibrary
 .closedos:
         move.l  4.w,a6
@@ -87,7 +95,18 @@ info:
         lea     t_gb(pc),a0
         move.l  a2,a1
         bsr     printf
-        move.l  gfxbase(pc),a3          ; all MonitorSpecs
+        move.l  intbase(pc),a3          ; Intuition's View
+        move.l  a3,d0
+        beq.s   .novl
+        moveq   #0,d0
+        move.w  48(a3),d0               ; ViewLord.DxOffset
+        move.l  d0,(a2)
+        move.w  46(a3),d0               ; ViewLord.DyOffset
+        move.l  d0,4(a2)
+        lea     t_vl(pc),a0
+        move.l  a2,a1
+        bsr     printf
+.novl:  move.l  gfxbase(pc),a3          ; all MonitorSpecs
         move.l  384(a3),a3
 .iml:   tst.l   (a3)
         beq.s   .imlend
@@ -323,7 +342,20 @@ patch:
         move.l  d7,d2
         jsr     -750(a6)                ; SetDisplayInfoData
         bra     .mode
-.pout:  move.l  count(pc),d0
+.pout:  ; graphics opens the window at the View origin: Intuition's ViewLord
+        ; still had 93,29 after the MonitorInfo patch (COP: DIWSTRT $1D5D)
+        move.l  intbase(pc),a3
+        move.l  a3,d0
+        beq.s   .pnoint
+        move.l  4.w,a6
+        jsr     -132(a6)                ; Forbid
+        move.w  #57,48(a3)              ; ViewLord.DxOffset
+        move.w  #12,46(a3)              ; ViewLord.DyOffset
+        jsr     -138(a6)                ; Permit
+        move.l  a3,a6
+        jsr     -384(a6)                ; RemakeDisplay
+.pnoint:
+        move.l  count(pc),d0
         movem.l (sp)+,d2-d7/a2-a6
         rts
 
@@ -440,6 +472,7 @@ t_gb:   dc.b    'GfxBase: MaxDisplayRow %ld MaxDisplayColumn %ld MinDisplayColum
         dc.b    '  TopLine %ld MonitorVBlank %ld-%ld current_monitor %lx',10,0
 t_ml:   dc.b    '  %s @%lx rows %ld DeniseMin %ld min_row %ld LegalView %ld,%ld',10,0
 t_noname: dc.b  '?',0
+t_vl:   dc.b    '  Intuition ViewLord DxOffset %ld DyOffset %ld',10,0
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
@@ -447,10 +480,12 @@ t_cop:  dc.b    'wait %04lx  %03lx = %04lx',10,0
 t_after: dc.b   'SET: %ld PAL modes opened up',10,0
 dosname: dc.b   'dos.library',0
 gfxname: dc.b   'graphics.library',0
+intname: dc.b   'intuition.library',0
         even
 dosbase: dc.l   0
 gfxbase: dc.l   0
 count:  dc.l    0
+intbase: dc.l   0
 args:   ds.l    24
 buf:    ds.b    100
 cbuf:   ds.b    1604
