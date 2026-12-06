@@ -615,6 +615,9 @@ denise DENISE1
 	.cck(cck),
 	.reset(reset),
 	.strhor(strhor_denise),
+`ifdef ENABLE_FLICKER_FIXER
+	.wide(wide),
+`endif
 	.reg_address_in(reg_address),
 	.data_in(custom_data_in),
 	.chip48(chip48),

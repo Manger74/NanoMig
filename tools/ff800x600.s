@@ -10,7 +10,8 @@
 ; Timing (NanoMig only, the beam registers differ on real ECS hardware):
 ;   PAL 227 CCK x 312.5 lines, hires interlaced, lines 12..311 of each field,
 ;   FMODE 3 like the Workbench: DDF $18..$D8 fetches 13x64 bits = 832
-;   pixels from DIW 93, the first 800 are shown (DIW 93..492). The core's
+;   pixels, BPLCON1 $44CC (copied from the Workbench copper list) delays them
+;   to DIW 93, the first 800 are shown (DIW 93..492). The core's
 ;   800x600 timing (hsync lowres 56..90, hblank 52..96, vblank 0..11) puts
 ;   the whole line between two hsyncs and inside the flicker fixer window.
 ;
@@ -248,7 +249,7 @@ regtab:
         dc.w    DDFSTRT,$18
         dc.w    DDFSTOP,$d8
         dc.w    BPLCON0,$a204           ; hires, 2 planes, colour, lace
-        dc.w    BPLCON1,0
+        dc.w    BPLCON1,$44cc           ; scroll to DIW 93 as graphics does
         dc.w    BPLCON2,0
         dc.w    BPLCON3,0
         dc.w    FMODE,3                 ; 64 bit fetch, planes 8 byte aligned

@@ -48,6 +48,9 @@ module denise (
   input  wire           a1k,            // control EHB chipset feature
   input  wire           ecs,            // enables ECS chipset features
   input  wire           aga,            // enables AGA features
+`ifdef ENABLE_FLICKER_FIXER
+  input  wire           wide,           // 800x600 screen of the flicker fixer
+`endif
   output wire           hires,
   output wire           shres
 );
@@ -425,6 +428,15 @@ denise_playfields plfm0
 
 // instantiate sprite module
 
+// 800x600 screen: the picture (DIW 93..492) wraps into the next line, where
+// the counter restarts at 2. Let sprites start there too (DIW 456..501 =
+// hpos 2..47): the sprite data of the previous line is still loaded.
+`ifdef ENABLE_FLICKER_FIXER
+wire [8:0] hpos_spr = wide && hpos < 9'd48 ? hpos + 9'd454 : hpos;
+`else
+wire [8:0] hpos_spr = hpos;
+`endif
+
 wire [1:0] spres_d;
 assign spres_d = (spres == 2'b00) ? shres ? 2'b10 : 2'b01 : spres;
 
@@ -438,7 +450,7 @@ denise_sprites sprm0
   .c3(c3),
   .aga(aga),
   .reg_address_in(reg_address_in),
-  .hpos(hpos),
+  .hpos(hpos_spr),
   .data_in(data_in),
   .chip16_r(chip16_r),
   .chip16_idx(chip16_idx),
@@ -459,7 +471,7 @@ denise_sprites sprm0
   .c3(c3),
   .aga(aga),
   .reg_address_in(reg_address_in),
-  .hpos(hpos),
+  .hpos(hpos_spr),
   .data_in(data_in),
   .chip48(chip48),
   .sprena(display_ena | brdsprt),
