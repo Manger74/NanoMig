@@ -4,6 +4,7 @@
 ;
 ;   nm800       print pal.monitor, PAL:High Res and PAL:High Res Laced values
 ;   nm800 SET   patch, then print again. Run it before IPrefs.
+;   nm800 VAR   like SET, plus pal.monitor BeamCon0 $11A0 (programmable timing)
 ;   nm800 COP   print the display registers in the active copper list
 ;
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
@@ -38,7 +39,12 @@ start:
         bne.s   .nocop
         moveq   #2,d7
         bra.s   .noarg
-.nocop: cmp.b   #'S',d1
+.nocop: cmp.b   #'V',d1
+        bne.s   .novar
+        move.b  #1,varflag
+        moveq   #1,d7
+        bra.s   .noarg
+.novar: cmp.b   #'S',d1
         bne.s   .noarg
         moveq   #1,d7
 .noarg: move.l  4.w,a6
@@ -235,6 +241,7 @@ patch:
         movem.l d2-d7/a2-a6,-(sp)
         moveq   #0,d6
         move.l  d6,count
+        sub.l   a4,a4
         move.l  4.w,a6
         jsr     -132(a6)                ; Forbid
         move.l  gfxbase(pc),a6
@@ -283,6 +290,15 @@ patch:
         move.w  #5*226,56(a0)
         move.l  a0,44(a4)               ; ms_Special (inside Forbid)
 .pnomon:
+        ; VAR: also switch pal.monitor to programmable timing like DblPAL
+        ; (BeamCon0 VARVBEN|VARHSYEN|VARBEAMEN|PAL = the ff800x600 value),
+        ; graphics then loads the beam registers through do_monitor
+        tst.b   varflag
+        beq.s   .pnovar
+        move.l  a4,d0
+        beq.s   .pnovar
+        move.w  #$11a0,40(a4)           ; ms BeamCon0
+.pnovar:
         ; COP showed DIWSTRT $1D5D: graphics still clips at 93/29, maybe
         ; from another MonitorSpec - patch every PAL one in gb_MonitorList
         move.l  gfxbase(pc),a0
@@ -555,6 +571,8 @@ intname: dc.b   'intuition.library',0
 dosbase: dc.l   0
 gfxbase: dc.l   0
 count:  dc.l    0
+varflag: dc.b   0
+        even
 intbase: dc.l   0
 args:   ds.l    24
 buf:    ds.b    100
