@@ -77,6 +77,9 @@ start:
 .norec2:
         cmp.l   #2,d7
         bne.s   .nocop2
+        moveq   #50,d4                  ; gb_LOFlist
+        bsr     cop
+        moveq   #54,d4                  ; gb_SHFlist (interlace: short field)
         bsr     cop
         bra.s   .done
 .nocop2:
@@ -524,10 +527,14 @@ rec:
 ; ---- COP: display registers written by the copper list on display ----
 cop:
         movem.l d2-d7/a2-a6,-(sp)
+        lea     args,a1
+        move.l  d4,(a1)
+        lea     t_lst(pc),a0
+        bsr     printf
         move.l  4.w,a6
         jsr     -132(a6)                ; Forbid
         move.l  gfxbase(pc),a0
-        move.l  50(a0),a0               ; gb_LOFlist
+        move.l  0(a0,d4.w),a0           ; gb_LOFlist / gb_SHFlist
         lea     cbuf,a1
         move.l  a0,d0
         beq.s   .cempty
@@ -630,6 +637,7 @@ t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld Min
         dc.b    '  DefaultViewPos %ld,%ld',10,0
 t_rec:  dc.b    'mode %08lx record @%lx',10,0
 t_recl: dc.b    '%06lx: %04lx %04lx %04lx %04lx %04lx %04lx %04lx %04lx',10,0
+t_lst:  dc.b    'copper list at GfxBase+%ld',10,0
 t_cop:  dc.b    'wait %04lx  %03lx = %04lx',10,0
 t_after: dc.b   'SET: %ld PAL modes opened up',10,0
 dosname: dc.b   'dos.library',0
