@@ -98,6 +98,7 @@ module paula_floppy
 	input		  wordsync, // wordsync enable
 
 	output		  fdd_led, //disk activity LED, active when DMA is on
+	output		  fdd_present, // disk inserted in DF0
 	input [1:0]	  floppy_drives, //floppy drive number
 	input		  floppy_wrprot,
 
@@ -970,6 +971,7 @@ assign disk_writable = floppy_wrprot?4'b0000:4'b1111;
  
 //disk activity LED
 assign fdd_led = (dskstate!=DISKDMA_IDLE);
+assign fdd_present = disk_present[0];
 
 //main disk state machine
 always @(posedge clk) begin

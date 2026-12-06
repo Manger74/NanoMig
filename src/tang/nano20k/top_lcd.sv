@@ -25,6 +25,8 @@
 // `define ENABLE_PLIP // virtual parallel port: network via plipbox.device and the FPGA Companion, see doc/PLIP.md
 // `define PLIP_LITE   // PLIP without statistics and loopback test, saves logic (needed for the 020 build)
 `define HQ_DRIVE_SOUNDS // drive sounds: with = tone bursts (drive_sounds_hq), without = single click (drive_sounds_min, fewer LEs)
+// `define FF_DRIVE_SOUNDS // drive sounds: FlashFloppy style (drive_sounds_FF), takes precedence over HQ_DRIVE_SOUNDS
+// `define EHQ_DRIVE_SOUNDS // reserved: sample based drive sounds (drive_sounds_ehq)
 
 module top(
   input			clk,
@@ -91,6 +93,7 @@ module top(
   
 wire [5:0]	leds;
 wire		fdd_step_n;
+wire		fdd_present;
 assign leds[5] = |sd_wr;
 assign leds[4] = |sd_rd;
 assign leds_n = ~leds;
@@ -619,6 +622,7 @@ nanomig nanomig
  .pwr_led(leds[0]),
  .fdd_led(leds[1]),
  .fdd_step_n(fdd_step_n),
+ .fdd_present(fdd_present),
 `ifndef DISABLE_IDE
  .hdd_led(leds[2]),
 `endif
@@ -1084,7 +1088,16 @@ assign hp_ws = nanomig_reset?1'b0:audio_bit_cnt[4];
 assign hp_din = nanomig_reset?1'b0:audio[15-audio_bit_cnt[3:0]];
 
 // ========================= Drive Sounds =========================
-`ifdef HQ_DRIVE_SOUNDS
+`ifdef FF_DRIVE_SOUNDS
+drive_sounds_FF #(.CLK_HZ(`PIXEL_CLOCK)) drive_sounds_inst (
+    .clk     (clk_pixel),
+    .enable  (osd_drive_sounds),
+    .hdd_led (leds[2]),
+    .fdd_step_n (fdd_step_n),
+    .fdd_present (fdd_present),
+    .buzzer  (buzzer)
+);
+`elsif HQ_DRIVE_SOUNDS
 drive_sounds_hq drive_sounds_inst (
     .clk     (clk_pixel),
     .aclk_tick (aclk_tick),

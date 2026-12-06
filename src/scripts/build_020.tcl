@@ -90,6 +90,7 @@ add_file tang/nano20k/gowin_dpb/ide_dpram.v
 add_file misc/sdram.sv
 add_file misc/rst_sync.v
 add_file misc/drive_sounds_hq.v
+add_file misc/drive_sounds_FF.v
 add_file misc/drive_sounds_min.v
 add_file misc/uart_port.v
 add_file misc/io_fifo.v

@@ -19,6 +19,7 @@ module nanomig (
    output	 pwr_led,
    output	 fdd_led,
    output	 fdd_step_n,
+   output	 fdd_present,
 
    // video
    output	 hs, // horizontal sync
@@ -1632,6 +1633,7 @@ minimig minimig
 	.pwr_led      (pwr_led_bright   ), // power led
 	.fdd_led      (fdd_led          ),
 	.fdd_step_n   (fdd_step_n       ),
+	.fdd_present  (fdd_present      ),
 `ifdef ENABLE_RTC
 	.rtc          (rtc              ),
 `endif

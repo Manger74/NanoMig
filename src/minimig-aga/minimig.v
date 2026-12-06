@@ -216,6 +216,7 @@ module minimig
 	output	      pwr_led, // power led
 	output	      fdd_led, // disk activity LED, active when DMA is on
 	output	      fdd_step_n, // floppy head step (from CIA-B, active low)
+	output	      fdd_present, // disk inserted in DF0
  
 `ifdef ENABLE_RTC
 	input [11:0]  rtc,
@@ -549,6 +550,7 @@ paula PAULA1
 	._wprot(_wprot),
 	.index(index),
 	.fdd_led(fdd_led),
+	.fdd_present(fdd_present),
 	.ldata(ldata),
 	.rdata(rdata),
 	.ldata_okk(ldata_okk),
