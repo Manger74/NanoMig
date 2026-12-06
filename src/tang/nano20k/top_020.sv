@@ -15,7 +15,7 @@
 `define ENABLE_AGA   // offer the AGA chipset in the menu
 `define CPU_SLOW14   // run TG68K at 14MHz effective (A1200 speed) for timing closure
 `define ENABLE_CACHE // MiSTer cpu cache between the cpu and the sdram (cached kickstart + fast ram)
-// `define CHIPRAM_CACHE
+`define CHIPRAM_CACHE
 // `define DISABLE_IDE  // v32 experiment: cache + ide together
 `define DISABLE_IDE1 // only remove the second IDE port (ide1), frees its 16kB buffer (8 BRAM)
 `define NO_WS2812   // drop the rgb status led to make room for cache + ide
