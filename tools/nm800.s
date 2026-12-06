@@ -507,7 +507,8 @@ cop:
 .cdone: movem.l (sp)+,d2-d7/a2-a6
         rts
 
-copregs: dc.w   $08e,$090,$092,$094,$0e0,$100,$102,$104,$106,$108,$10a,$1dc,$1e4,$1fc,-1
+copregs: dc.w   $08e,$090,$092,$094,$0e0,$100,$102,$104,$106,$108,$10a,$1dc,$1e4,$1fc
+        dc.w    $1c0,$1c2,$1c4,$1c6,$1c8,$1ca,$1cc,$1ce,$1de,$1e0,$1e2,-1
 
 ; a0 = long array, a1 = word offsets (-1 ends), a3 = base: sign extended words
 getw:   move.w  (a1)+,d1
