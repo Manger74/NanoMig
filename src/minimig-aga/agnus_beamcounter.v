@@ -223,13 +223,15 @@ always @ (posedge clk) begin
 end
 
 // fixed values, in the 800x600 screen of the flicker fixer the whole PAL line
-// lies between two hsyncs: lowres hsync 20..54, hblank 16..60, vblank 0..11
+// lies between two hsyncs: lowres hsync 56..90, hblank 52..96, vblank 0..11.
+// The picture starts at DIW 93, the first pixel of DDF $18 with FMODE 3
+// (graphics.library's AGA limit), and wraps 39 lowres into the next line.
 `ifdef ENABLE_FLICKER_FIXER
-wire [ 8:0] hsstrt_d  = wide ? 9'd20  : HSSTRT_VAL[8:0];
-wire [ 8:0] hsstop_d  = wide ? 9'd54  : HSSTOP_VAL[8:0];
-wire [ 8:0] hcenter_d = wide ? 9'd246 : HCENTER_VAL[8:0];
-wire [ 8:0] hbstrt_d  = wide ? 9'd16  : HBSTRT_VAL[8:0];
-wire [ 8:0] hbstop_d  = wide ? 9'd60  : HBSTOP_VAL[8:0];
+wire [ 8:0] hsstrt_d  = wide ? 9'd56  : HSSTRT_VAL[8:0];
+wire [ 8:0] hsstop_d  = wide ? 9'd90  : HSSTOP_VAL[8:0];
+wire [ 8:0] hcenter_d = wide ? 9'd282 : HCENTER_VAL[8:0];
+wire [ 8:0] hbstrt_d  = wide ? 9'd52  : HBSTRT_VAL[8:0];
+wire [ 8:0] hbstop_d  = wide ? 9'd96  : HBSTOP_VAL[8:0];
 wire [10:0] vbstop_d  = pal ? (wide ? 11'd11 : VBSTOP_PAL_VAL) : VBSTOP_NTSC_VAL;
 `else
 wire [ 8:0] hsstrt_d  = HSSTRT_VAL[8:0];

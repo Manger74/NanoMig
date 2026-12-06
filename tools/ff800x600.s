@@ -9,9 +9,10 @@
 ;
 ; Timing (NanoMig only, the beam registers differ on real ECS hardware):
 ;   PAL 227 CCK x 312.5 lines, hires interlaced, lines 12..311 of each field,
-;   DDF $18..$D8 = 50 words = 800 pixels, shown at lowres ~69..469 (measured).
-;   hsync moved to lowres 20..54 so the whole line lies between two hsyncs
-;   and inside the flicker fixer window, hblank 16..60, vblank 0..11.
+;   FMODE 3 like the Workbench: DDF $18..$D8 fetches 13x64 bits = 832
+;   pixels from DIW 93, the first 800 are shown (DIW 93..492). The core's
+;   800x600 timing (hsync lowres 56..90, hblank 52..96, vblank 0..11) puts
+;   the whole line between two hsyncs and inside the flicker fixer window.
 ;
 ; Assemble: vasmm68k_mot -Fhunkexe -nosym -o ff800x600 ff800x600.s
 ;       or: ./build_ff800x600.sh (GNU as in MRI mode + elf2hunk.py)
@@ -49,7 +50,8 @@ HSSTRT   equ $1de
 HCENTER  equ $1e2
 FMODE    equ $1fc
 
-BPR      equ 100                ; bytes per row (800 pixels)
+BPR      equ 104                ; bytes per row (832 pixels, FMODE 3 fetch)
+VIS      equ 100                ; visible bytes per row (800 pixels)
 PLANESZ  equ BPR*600
 COPOFS   equ 2*PLANESZ          ; two copper lists of 20 bytes each
 MEMSIZE  equ COPOFS+40
@@ -201,7 +203,7 @@ draw:
         bcs.s   .dg
         rts
 
-.fill:  moveq   #BPR/4-1,d2
+.fill:  moveq   #VIS/4-1,d2
 .f:     move.l  #-1,(a0)+
         dbf     d2,.f
         rts
@@ -234,22 +236,22 @@ regtab:
         ; beam registers first (values in CCK / lines), then enable them
         dc.w    HTOTAL,226              ; 227 CCK per line
         dc.w    VTOTAL,311              ; 312 lines (+1 in the long field)
-        dc.w    HSSTRT,10               ; hsync lowres 20..54
-        dc.w    HSSTOP,27
-        dc.w    HCENTER,123             ; half a line after HSSTRT
-        dc.w    HBSTRT,8                ; hblank lowres 16..60
-        dc.w    HBSTOP,30
+        dc.w    HSSTRT,28               ; hsync lowres 56..90 (the core uses its
+        dc.w    HSSTOP,45               ; fixed values in 800x600 anyway)
+        dc.w    HCENTER,141             ; half a line after HSSTRT
+        dc.w    HBSTRT,26               ; hblank lowres 52..96
+        dc.w    HBSTOP,48
         dc.w    VBSTOP,11               ; first visible line 12
         dc.w    BEAMCON0,$11a0          ; VARVBEN|VARHSYEN|VARBEAMEN|PAL
         dc.w    DIWSTRT,$0c21           ; lines 12..311, horizontally wide open
-        dc.w    DIWSTOP,$38d1
+        dc.w    DIWSTOP,$38ed           ; 493 = 93 + 400
         dc.w    DDFSTRT,$18
         dc.w    DDFSTOP,$d8
         dc.w    BPLCON0,$a204           ; hires, 2 planes, colour, lace
         dc.w    BPLCON1,0
         dc.w    BPLCON2,0
         dc.w    BPLCON3,0
-        dc.w    FMODE,0
+        dc.w    FMODE,3                 ; 64 bit fetch, planes 8 byte aligned
         dc.w    BPL1MOD,BPR             ; skip the other field's row
         dc.w    BPL2MOD,BPR
         dc.w    COLOR00,$000

@@ -8,20 +8,23 @@
 ;   nm800 REC   dump the private DisplayInfo records of PAL Hires (laced)
 ;   nm800 COP   print the display registers in the active copper list
 ;
-; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
-; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
-; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
-; 12, gives pal.monitor a SpecialMonitor (hblank 8-28, vblank 0-12 lines),
-; in every PAL MonitorSpec of gb_MonitorList, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
-; plus MinRow/ViewPositionRange in the MonitorInfo record of each mode
-; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
-; laced and not, to that area. Overscan rectangles are relative to the view
-; position, and graphics never opens the window before it (DIWSTRT stayed at
-; the view position 93,29), so SET moves the view position to 57,12 and sets
-; MaxOScan, VideoOScan, TxtOScan and StdOScan to the whole 800x600 area.
-;
+; The picture covers lowres DIW 93..492 and lines 12..311. 93 is the AGA
+; limit of graphics.library: with FMODE 3 the first pixel of DDF $18 is at
+; 93 (Workbench), so the core places its 800x600 window there (DIW 57 left a
+; 72 pixel strip). SET keeps DeniseMinDisplayColumn 93, raises
+; DeniseMaxDisplayColumn 455 -> 493 and GfxBase MaxDisplayColumn, lowers
+; min_row and LegalView top 29 -> 12 in every PAL MonitorSpec, gives
+; pal.monitor a SpecialMonitor (hblank CCK 26-46, vblank 0-12 lines), lowers
+; TopLine/MonitorVBlank in GfxBase, sets MinRow/ViewPositionRange in the
+; MonitorInfo record of each PAL mode and MaxOScan/VideoOScan/TxtOScan/
+; StdOScan to the whole 800x600 area. Overscan rectangles are relative to the
+; view position, so SET moves it (and Intuition's ViewLord) to 93,12 and
+; writes the clip into graphics' private mode record (graphics clamps it).
+
 ; Build: ./build_ff800x600.sh nm800
 
+XMIN       equ 93                ; left DIW column: DDF $18 with FMODE 3
+XMAX       equ 493               ; XMIN + 400 lowres (800 hires)
 MODEID     equ $00029004        ; PAL_MONITOR_ID | HIRESLACE_KEY
 DTAG_DIMS  equ $80001000
 DTAG_MNTR  equ $80002000
@@ -267,10 +270,10 @@ patch:
         tst.l   d0
         beq     .pnomon
         move.l  d0,a0
-        move.w  #57,82(a0)              ; DeniseMinDisplayColumn
-        move.w  #457,38(a0)             ; DeniseMaxDisplayColumn
+        move.w  #XMIN,82(a0)            ; DeniseMinDisplayColumn
+        move.w  #XMAX,38(a0)             ; DeniseMaxDisplayColumn
         move.w  #12,42(a0)              ; min_row
-        move.w  #57,66(a0)              ; ms_LegalView MinX
+        move.w  #XMIN,66(a0)            ; ms_LegalView MinX
         move.w  #12,68(a0)              ; ms_LegalView MinY
         move.l  a0,a4                   ; a4 = pal.monitor
         jsr     -720(a6)                ; CloseMonitor(a0)
@@ -296,12 +299,12 @@ patch:
         beq     .pnomon
         move.l  d0,a0
         move.l  d6,26(a0)               ; do_monitor
-        move.w  #8,42(a0)               ; hblank CCK 8..28 (lowres 16..56)
-        move.w  #28,44(a0)
+        move.w  #26,42(a0)              ; hblank CCK 26..46 (lowres 52..92)
+        move.w  #46,44(a0)
         move.w  #0,46(a0)               ; vblank lines 0..12 (*226)
         move.w  #12*226,48(a0)
-        move.w  #10,50(a0)              ; hsync CCK 10..27 (lowres 20..54)
-        move.w  #27,52(a0)
+        move.w  #28,50(a0)              ; hsync CCK 28..45 (lowres 56..90)
+        move.w  #45,52(a0)
         move.w  #2*226,54(a0)           ; vsync lines 2..5 (*226)
         move.w  #5*226,56(a0)
         move.l  a0,44(a4)               ; ms_Special (inside Forbid)
@@ -323,12 +326,10 @@ patch:
         beq.s   .pmlend
         cmp.w   #312,34(a1)             ; total_rows: PAL
         bne.s   .pmlnext
-        cmp.w   #93,82(a1)              ; DeniseMinDisplayColumn still 93
+        cmp.w   #XMIN,82(a1)            ; DeniseMinDisplayColumn 93 (stock)
         bne.s   .pmlnext
-        move.w  #57,82(a1)
-        move.w  #457,38(a1)
+        move.w  #XMAX,38(a1)
         move.w  #12,42(a1)
-        move.w  #57,66(a1)
         move.w  #12,68(a1)
 .pmlnext:
         move.l  (a1),a1
@@ -337,9 +338,12 @@ patch:
         ; graphics keeps copies of the limits in GfxBase (first test: the
         ; picture was still cut at column 93 and line 29)
         move.l  gfxbase(pc),a0
-        cmp.w   #57,234(a0)             ; gb_MinDisplayColumn
-        bls.s   .pg1
-        move.w  #57,234(a0)
+        cmp.w   #XMIN,234(a0)           ; gb_MinDisplayColumn
+        bls.s   .pg0
+        move.w  #XMIN,234(a0)
+.pg0:   cmp.w   #XMAX,214(a0)           ; gb_MaxDisplayColumn
+        bcc.s   .pg1
+        move.w  #XMAX,214(a0)
 .pg1:   cmp.w   #29,410(a0)             ; gb_TopLine, only the old min_row
         bne.s   .pg2
         move.w  #12,410(a0)
@@ -354,7 +358,7 @@ patch:
         ; does not open the window before the view origin. Move the view
         ; position itself to the top left of the 800x600 area.
         move.l  gfxbase(pc),a6
-        moveq   #57,d4                  ; d4 = new view x (lowres)
+        move.w  #XMIN,d4                ; d4 = new view x (lowres)
         moveq   #12,d5                  ; d5 = new view y (lines)
         lea     modes(pc),a2
 .mode:  move.l  (a2)+,d7                ; d7 = mode id, 0 ends
@@ -372,9 +376,9 @@ patch:
         tst.l   d0
         beq     .mdims
         lea     buf,a1
-        move.w  d4,20(a1)               ; ViewPosition 57,12
+        move.w  d4,20(a1)               ; ViewPosition 93,12
         move.w  d5,22(a1)
-        move.w  #57,28(a1)              ; ViewPositionRange MinX
+        move.w  #XMIN,28(a1)            ; ViewPositionRange MinX
         move.w  #12,30(a1)              ; ViewPositionRange MinY
         move.w  #12,40(a1)              ; MinRow
         move.l  d7,d0
@@ -399,7 +403,7 @@ patch:
         tst.l   d0
         beq     .mode
         lea     buf,a1
-        move.w  #57,d0                  ; MinX
+        move.w  #XMIN,d0                ; MinX
         sub.w   d4,d0
         asl.w   d6,d0
         move.w  d0,34(a1)
@@ -413,7 +417,7 @@ patch:
         move.w  d0,44(a1)
         move.w  d0,52(a1)
         move.w  d0,60(a1)
-        move.w  #457,d0                 ; MaxX
+        move.w  #XMAX,d0                ; MaxX
         sub.w   d4,d0
         asl.w   d6,d0
         subq.w  #1,d0
@@ -444,7 +448,7 @@ patch:
         addq.l  #1,count
         ; REC: the private mode record keeps a clip rectangle at +$28 that
         ; graphics clamps to the old hardware limit (72,34 = 93/29 from the
-        ; view 57,12) and uses for DIWSTRT. Write our MaxOScan there.
+        ; view) and uses for DIWSTRT. Write our MaxOScan there.
         move.l  d7,d0
         jsr     -726(a6)                ; FindDisplayInfo
         tst.l   d0
@@ -467,7 +471,7 @@ patch:
         beq.s   .pnoint
         move.l  4.w,a6
         jsr     -132(a6)                ; Forbid
-        move.w  #57,48(a3)              ; ViewLord.DxOffset
+        move.w  #XMIN,48(a3)            ; ViewLord.DxOffset
         move.w  #12,46(a3)              ; ViewLord.DyOffset
         jsr     -138(a6)                ; Permit
         move.l  a3,a6
