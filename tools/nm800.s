@@ -13,7 +13,9 @@
 ; plus MinRow/ViewPositionRange in the MonitorInfo record of each mode
 ; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
 ; laced and not, to that area. Overscan rectangles are relative to the view
-; position (MonitorInfo ViewPosition, e.g. 108,29 after Overscan prefs).
+; position, and graphics never opens the window before it (DIWSTRT stayed at
+; the view position 93,29), so SET moves the view position to 57,12 and sets
+; MaxOScan, VideoOScan, TxtOScan and StdOScan to the whole 800x600 area.
 ;
 ; Build: ./build_ff800x600.sh nm800
 
@@ -231,18 +233,12 @@ patch:
         move.w  #11,486(a0)
 .pg3: move.l  4.w,a6
         jsr     -138(a6)                ; Permit
-        move.l  gfxbase(pc),a6          ; view position of the monitor
-        sub.l   a0,a0
-        lea     buf,a1
-        moveq   #96,d0
-        move.l  #DTAG_MNTR,d1
-        move.l  #MODEID,d2
-        jsr     -756(a6)                ; GetDisplayInfoData
-        tst.l   d0
-        beq     .pout
-        lea     buf,a1
-        move.w  20(a1),d4               ; d4 = view x (lowres)
-        move.w  22(a1),d5               ; d5 = view y (lines)
+        ; COP: DIWSTRT stayed $1D5D = the view position 93,29, so graphics
+        ; does not open the window before the view origin. Move the view
+        ; position itself to the top left of the 800x600 area.
+        move.l  gfxbase(pc),a6
+        moveq   #57,d4                  ; d4 = new view x (lowres)
+        moveq   #12,d5                  ; d5 = new view y (lines)
         lea     modes(pc),a2
 .mode:  move.l  (a2)+,d7                ; d7 = mode id, 0 ends
         beq     .pout
@@ -262,23 +258,31 @@ patch:
         asl.w   d6,d0
         move.w  d0,34(a1)
         move.w  d0,42(a1)
+        move.w  d0,50(a1)               ; TxtOScan
+        move.w  d0,58(a1)               ; StdOScan
         move.w  #12,d0                  ; MinY
         sub.w   d5,d0
         asl.w   d3,d0
         move.w  d0,36(a1)
         move.w  d0,44(a1)
+        move.w  d0,52(a1)
+        move.w  d0,60(a1)
         move.w  #457,d0                 ; MaxX
         sub.w   d4,d0
         asl.w   d6,d0
         subq.w  #1,d0
         move.w  d0,38(a1)
         move.w  d0,46(a1)
+        move.w  d0,54(a1)
+        move.w  d0,62(a1)
         move.w  #312,d0                 ; MaxY
         sub.w   d5,d0
         asl.w   d3,d0
         subq.w  #1,d0
         move.w  d0,40(a1)
         move.w  d0,48(a1)
+        move.w  d0,56(a1)
+        move.w  d0,64(a1)
         move.l  d7,d0
         jsr     -726(a6)                ; FindDisplayInfo
         tst.l   d0
@@ -303,6 +307,8 @@ patch:
         tst.l   d0
         beq     .mode
         lea     buf,a1
+        move.w  d4,20(a1)               ; ViewPosition 57,12
+        move.w  d5,22(a1)
         move.w  #57,28(a1)              ; ViewPositionRange MinX
         move.w  #12,30(a1)              ; ViewPositionRange MinY
         move.w  #12,40(a1)              ; MinRow
