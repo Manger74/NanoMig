@@ -205,9 +205,9 @@
 	<listentry label="Overscan" value="1"/>
 	<listentry label="Wide" value="2"/>
       <!--END-->
-      <!-- 800x600 interlaced (PAL, wide window, 600 lines) for the flicker fixer -->
+      <!-- SuperPAL: 800x600 interlaced (PAL, wide window, 600 lines) for the flicker fixer -->
       <!--IS tang_nano20k_ff tang_nano20k_020_ff -->
-	<listentry label="800x600" value="3"/>
+	<listentry label="SuperPAL" value="3"/>
       <!--END-->
       <!--NOT tang_nano20k_lcd -->
       </list>
