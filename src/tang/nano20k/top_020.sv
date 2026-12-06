@@ -25,7 +25,7 @@
 // `define PLIP_LITE   // PLIP without statistics and loopback test, saves logic (needed for the 020 build)
 `define ENABLE_NANOPORT // nanoport network card (Zorro II), SANA-II driver nanoport.device, see doc/NANOPORT.md
 `define HQ_DRIVE_SOUNDS // drive sounds: with = tone bursts (drive_sounds_hq), without = single click (drive_sounds_min, fewer LEs)
-// `define FF_DRIVE_SOUNDS // drive sounds: FlashFloppy style (drive_sounds_FF), takes precedence over HQ_DRIVE_SOUNDS
+`define FF_DRIVE_SOUNDS // drive sounds: FlashFloppy style (drive_sounds_FF), takes precedence over HQ_DRIVE_SOUNDS
 // `define EHQ_DRIVE_SOUNDS // reserved: sample based drive sounds (drive_sounds_ehq)
 
 module top(
