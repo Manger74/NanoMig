@@ -9,7 +9,7 @@
 ; The picture covers lowres DIW 57..456 and lines 12..311 (DDF $18..$D8).
 ; SET lowers the hardware limits of pal.monitor (DeniseMinDisplayColumn 93
 ; -> 57, DeniseMaxDisplayColumn 455 -> 457, min_row and LegalView top 29 ->
-; 12, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
+; 12, in every PAL MonitorSpec of gb_MonitorList, and the copies in GfxBase: MinDisplayColumn, TopLine, MonitorVBlank)
 ; plus MinRow/ViewPositionRange in the MonitorInfo record of each mode
 ; and sets MaxOScan/VideoOScan of the PAL Lores/Hires/SuperHires modes,
 ; laced and not, to that area. Overscan rectangles are relative to the view
@@ -85,6 +85,25 @@ info:
         lea     t_gb(pc),a0
         move.l  a2,a1
         bsr     printf
+        move.l  gfxbase(pc),a3          ; all MonitorSpecs
+        move.l  384(a3),a3
+.iml:   tst.l   (a3)
+        beq.s   .imlend
+        move.l  10(a3),d0               ; ln_Name
+        bne.s   .imln
+        lea     t_noname(pc),a0
+        move.l  a0,d0
+.imln:  move.l  d0,(a2)
+        move.l  a3,4(a2)
+        lea     8(a2),a0
+        lea     mltab(pc),a1
+        bsr     getw
+        lea     t_ml(pc),a0
+        move.l  a2,a1
+        bsr     printf
+        move.l  (a3),a3
+        bra.s   .iml
+.imlend:
         move.l  gfxbase(pc),a6
         sub.l   a1,a1
         move.l  #MODEID,d0
@@ -177,6 +196,25 @@ patch:
         move.w  #12,68(a0)              ; ms_LegalView MinY
         jsr     -720(a6)                ; CloseMonitor(a0)
 .pnomon:
+        ; COP showed DIWSTRT $1D5D: graphics still clips at 93/29, maybe
+        ; from another MonitorSpec - patch every PAL one in gb_MonitorList
+        move.l  gfxbase(pc),a0
+        move.l  384(a0),a1              ; gb_MonitorList.lh_Head
+.pml:   tst.l   (a1)
+        beq.s   .pmlend
+        cmp.w   #312,34(a1)             ; total_rows: PAL
+        bne.s   .pmlnext
+        cmp.w   #93,82(a1)              ; DeniseMinDisplayColumn still 93
+        bne.s   .pmlnext
+        move.w  #57,82(a1)
+        move.w  #457,38(a1)
+        move.w  #12,42(a1)
+        move.w  #57,66(a1)
+        move.w  #12,68(a1)
+.pmlnext:
+        move.l  (a1),a1
+        bra.s   .pml
+.pmlend:
         ; graphics keeps copies of the limits in GfxBase (first test: the
         ; picture was still cut at column 93 and line 29)
         move.l  gfxbase(pc),a0
@@ -372,6 +410,8 @@ printf: move.l  dosbase(pc),a6
 mstab:  dc.w    34,36,38,40,42,62,64,66,68,70,72,82,-1
 ; DimensionInfo: MaxRaster, Nominal, MaxOScan, VideoOScan, TxtOScan, StdOScan
 dimtab: dc.w    22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,-1
+; MonitorSpec list: total_rows, DeniseMin, min_row, LegalView MinX/MinY
+mltab:  dc.w    34,82,42,66,68,-1
 ; GfxBase: MaxDisplayRow, MaxDisplayColumn, MinDisplayColumn, TopLine,
 ; MonitorVBlank
 gbtab:  dc.w    212,214,234,410,484,486,-1
@@ -392,6 +432,8 @@ t_dims: dc.b    'PAL:High Res Laced MaxRaster %ldx%ld',10
         dc.b    '  StdOScan   %ld,%ld-%ld,%ld',10,0
 t_gb:   dc.b    'GfxBase: MaxDisplayRow %ld MaxDisplayColumn %ld MinDisplayColumn %ld',10
         dc.b    '  TopLine %ld MonitorVBlank %ld-%ld current_monitor %lx',10,0
+t_ml:   dc.b    '  %s @%lx rows %ld DeniseMin %ld min_row %ld LegalView %ld,%ld',10,0
+t_noname: dc.b  '?',0
 t_dims2: dc.b   'PAL:High Res MaxOScan %ld,%ld-%ld,%ld TxtOScan %ld,%ld-%ld,%ld',10,0
 t_mntr: dc.b    '  ViewPos %ld,%ld Range %ld,%ld-%ld,%ld rows %ld clocks %ld MinRow %ld',10
         dc.b    '  DefaultViewPos %ld,%ld',10,0
