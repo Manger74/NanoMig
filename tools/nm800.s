@@ -439,6 +439,23 @@ patch:
         tst.l   d0
         beq     .mode
         addq.l  #1,count
+        ; REC: the private mode record keeps a clip rectangle at +$28 that
+        ; graphics clamps to the old hardware limit (72,34 = 93/29 from the
+        ; view 57,12) and uses for DIWSTRT. Write our MaxOScan there.
+        move.l  d7,d0
+        jsr     -726(a6)                ; FindDisplayInfo
+        tst.l   d0
+        beq     .mode
+        move.l  d0,a3
+        cmp.l   16(a3),d7               ; record holds its mode id at +$10
+        bne     .mode
+        lea     buf,a4
+        move.l  4.w,a6
+        jsr     -132(a6)                ; Forbid
+        move.l  34(a4),40(a3)           ; clip MinX,MinY
+        move.l  38(a4),44(a3)           ; clip MaxX,MaxY
+        jsr     -138(a6)                ; Permit
+        move.l  gfxbase(pc),a6
         bra     .mode
 .pout:  ; graphics opens the window at the View origin: Intuition's ViewLord
         ; still had 93,29 after the MonitorInfo patch (COP: DIWSTRT $1D5D)
