@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Create logo.hex, logo_palette.hex, logo.vh from MiSTle_Dummy.png (768x576)
+# Create logo.hex, logo_palette.mem, logo.vh from MiSTle_Dummy.png (768x576)
 # and dummy_xml.hex from dummy.xml. Only needed if one of these changes.
 # Requires Pillow and numpy.
 import gzip, os
@@ -28,8 +28,8 @@ assert len(palette) <= 256 and len(pixels) <= 65536, "picture too complex"
 
 with open(path("logo.hex"), "w") as f:
     f.writelines(f"{i:02x}\n" for i in index.ravel())
-with open(path("logo_palette.hex"), "w") as f:
-    f.writelines(f"{c:05x}\n" for c in np.pad(palette, (0, 256 - len(palette))))
+with open(path("logo_palette.mem"), "w") as f:
+    f.writelines(f"{c:018b}\n" for c in np.pad(palette, (0, 256 - len(palette))))
 with open(path("logo.vh"), "w") as f:
     f.write("// created by tools/gen_hex.py, do not edit\n")
     for n, win in wins.items():

@@ -39,7 +39,7 @@ reg [7:0]  pixels [0:`LOGO_PIXELS-1];
 reg [17:0] palette [0:255];
 initial begin
   $readmemh("logo.hex", pixels);
-  $readmemh("logo_palette.hex", palette);
+  $readmemb("logo_palette.mem", palette);
 end
 
 reg [15:0] addr;

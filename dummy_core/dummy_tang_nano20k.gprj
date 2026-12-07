@@ -29,7 +29,7 @@
         <File path="src/hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
         <File path="src/hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
         <File path="src/logo.hex" type="file.other" enable="1"/>
-        <File path="src/logo_palette.hex" type="file.other" enable="1"/>
+        <File path="src/logo_palette.mem" type="file.other" enable="1"/>
         <File path="src/dummy_xml.hex" type="file.other" enable="1"/>
         <File path="src/dummy.cst" type="file.cst" enable="1"/>
         <File path="src/dummy.sdc" type="file.sdc" enable="1"/>
