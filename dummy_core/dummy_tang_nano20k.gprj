@@ -1,0 +1,37 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW2AR-18C" pn="GW2AR-LV18QN88C8/I7">gw2ar18c-000</Device>
+    <FileList>
+        <File path="src/logo.vh" type="file.verilog" enable="1"/>
+        <File path="src/top.sv" type="file.verilog" enable="1"/>
+        <File path="src/amigaclks.v" type="file.verilog" enable="1"/>
+        <File path="src/logo.v" type="file.verilog" enable="1"/>
+        <File path="src/sysctrl.v" type="file.verilog" enable="1"/>
+        <File path="src/hid.v" type="file.verilog" enable="1"/>
+        <File path="src/mcu_spi.v" type="file.verilog" enable="1"/>
+        <File path="src/osd_u8g2.v" type="file.verilog" enable="1"/>
+        <File path="src/sd_card.v" type="file.verilog" enable="1"/>
+        <File path="src/sd_rw.v" type="file.verilog" enable="1"/>
+        <File path="src/sdcmd_ctrl.v" type="file.verilog" enable="1"/>
+        <File path="src/sector_dpram.v" type="file.verilog" enable="1"/>
+        <File path="src/ws2812.v" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_clock_regeneration_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_sample_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/auxiliary_video_information_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/hdmi.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/packet_assembler.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/packet_picker.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/serializer.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
+        <File path="src/logo.hex" type="file.other" enable="1"/>
+        <File path="src/logo_palette.hex" type="file.other" enable="1"/>
+        <File path="src/dummy_xml.hex" type="file.other" enable="1"/>
+        <File path="src/dummy.cst" type="file.cst" enable="1"/>
+        <File path="src/dummy.sdc" type="file.sdc" enable="1"/>
+    </FileList>
+</Project>

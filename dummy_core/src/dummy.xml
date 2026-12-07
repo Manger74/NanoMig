@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config name="MiSTle Dummy" version="1.0">
+  <actions>
+    <action name="close">
+      <hide/>
+    </action>
+  </actions>
+  <menu label="MiSTle Dummy">
+    <button label="Close menu" action="close"/>
+  </menu>
+</config>
