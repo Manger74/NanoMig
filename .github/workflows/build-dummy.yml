@@ -85,7 +85,7 @@ jobs:
         run: |
           grep -A35 'Resource Usage Summary' dummy_tang_nano20k.rpt.txt
           cat dummy_tang_nano20k*tr*.html | sed 's/<[^>]*>/ /g' | tr -s ' \t\r\n' ' ' \
-            | grep -oE '(Numbers of|Max Frequency Summary|Total Negative Slack Summary).{0,700}' || true
+            | grep -oE '(Numbers of Setup|Max Frequency Summary:|Path Slack From Node).{0,900}' || true
 
       - name: Upload bitstreams and reports
         if: ${{ !cancelled() }}
