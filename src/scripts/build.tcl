@@ -24,7 +24,7 @@ set options [lrange $argv 1 end]
 
 # default settings
 set board "unset"
-set defines [list "GOWIN" "ENABLE_FX68K"]
+set defines [list "GOWIN" "ENABLE_FX68K" "ENABLE_KICKSWITCH"]
 set dev_path "."
 
 # list of cst and sdc files. Since gowin only allows
@@ -290,7 +290,6 @@ if {$dev eq "nano20k"} {
     # there's an internal bl616 on this board
     lappend defines "INTERNAL_COMPANION"
     
-    # lappend defines "ENABLE_KICKSWITCH"
 
     # only IDE0 is currently being used
     lappend defines "ENABLE_IDE"
