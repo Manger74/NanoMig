@@ -13,6 +13,8 @@ DEFINES = -DINFER_DPRAM -DENABLE_RTC
 DEFINES += -DENABLE_FX68K
 
 DEFINES += -DENABLE_IDE -DENABLE_ROM_LOADER
+# nanoport network card (no Companion attached), test with test_rom/nanoport_test.s
+#DEFINES += -DENABLE_NANOPORT
 #DEFINES += -DNO_COMPANION -DIMAGE_SIZE=1048576 -DIMAGE_INDEX=0
 DEFINES += -DENABLE_INT_ROM -DENABLE_INT_ROM_BLINK_LED
 
@@ -39,7 +41,7 @@ MINIMIG_FILES+=../minimig/Amber.v userio.v
 TB=nanomig_tb
 
 MISC_DIR=../src/misc
-MISC_FILES=sd_card.v sd_rw.v sdcmd_ctrl.v
+MISC_FILES=sd_card.v sd_rw.v sdcmd_ctrl.v nanoport.v
 
 VERILATOR_DIR=/usr/local/share/verilator/include
 VERILATOR_FILES=verilated.cpp verilated_vcd_c.cpp verilated_threads.cpp
