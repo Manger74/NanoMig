@@ -121,6 +121,11 @@ wire [6:0] native_v_offset = native_timing[6:0];
 
 localparam [6:0] native_v_pad = 7'd6;
 
+// The Amiga picture starts about 5 colour clocks (40 pixels) after the end of
+// horizontal blanking (HBSTOP); shift the HDMI window to match, otherwise a
+// grey border strip appears on the left and the right 40 pixels are cut off.
+localparam [6:0] native_h_shift = 7'd5;
+
 // Non-zero native_htotal means we should use native timing
 wire native_scan = |native_htotal;
 
@@ -161,7 +166,8 @@ logic [9:0] offset_x_r;
 logic [9:0] next_screen_width;
 logic [9:0] next_hsync_pulse_size;
 logic [6:0] native_crop;
-wire [6:0] native_x = native_h_offset >= native_crop ? native_h_offset - native_crop : 7'd0;
+wire [6:0] native_h_start = native_h_offset + native_h_shift;
+wire [6:0] native_x = native_h_start >= native_crop ? native_h_start - native_crop : 7'd0;
 logic [6:0] offset_y_r;
 
 logic sync_done;
