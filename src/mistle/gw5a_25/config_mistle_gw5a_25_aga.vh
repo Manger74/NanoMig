@@ -25,6 +25,7 @@
 `define ENABLE_TURBO
 `define ENABLE_RAM32
 `define ENABLE_Z3
+`define ENABLE_RTG
 `define DISABLE_TG68K_010
 `define ENABLE_TG68K_MENU_NO_010
 `define NO_WS2812

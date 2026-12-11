@@ -209,6 +209,32 @@ wire clk_85m;
 wire clk_85m_shifted;
 wire clk_pixel;
 
+`ifdef ENABLE_RTG
+// RTG display requested by the cpu (rtg register $B80110, clk_28m domain) and the
+// hdmi clock selection derived from it: 0 = native video (pixel clock = clk_28m),
+// 1 = 800x600 RTG raster (42.5MHz pixel clock, see mistle/gw5a_25/amigaclks.v)
+wire rtg_enable;
+reg  rtg_mode = 1'b0;
+reg  rtg_switching = 1'b0;
+reg  [7:0] rtg_switch_cnt = 8'd0;
+
+// The hdmi output is held in reset while the pixel clock is switched: reset
+// first, then the clock selector changes, then the reset is released on the
+// new clock.
+always @(posedge clk_28m) begin
+  if (!rtg_switching) begin
+    if (rtg_enable != rtg_mode) begin
+      rtg_switching  <= 1'b1;
+      rtg_switch_cnt <= 8'd0;
+    end
+  end else begin
+    rtg_switch_cnt <= rtg_switch_cnt + 8'd1;
+    if (rtg_switch_cnt == 8'd63)  rtg_mode      <= rtg_enable;
+    if (rtg_switch_cnt == 8'd255) rtg_switching <= 1'b0;
+  end
+end
+`endif
+
 amigaclks amigaclks (
 	.clk_in(clk),
 	.clk_7m(),
@@ -216,7 +242,11 @@ amigaclks amigaclks (
 	.clk_85m(clk_85m),
 	.clk_sdram(clk_85m_shifted),
 	.locked(pll_lock),
+`ifdef ENABLE_RTG
+	.vidmode(!rtg_mode),
+`else
 	.vidmode(1'b1),
+`endif
 	.clk_tmds(clk_pixel_x5),
 	.clk_pixel(clk_pixel),
 	.video_locked(video_locked)
@@ -813,7 +843,11 @@ reg hs_n, vs_n;
 reg [11:0] osd_rgb;
 
 `ifdef ENABLE_HDMI
+`ifdef ENABLE_RTG
+wire hdmi_reset_request = !pll_lock || !video_locked || rtg_switching;
+`else
 wire hdmi_reset_request = !pll_lock || !video_locked;
+`endif
 (* ASYNC_REG = "TRUE" *) reg [1:0] hdmi_reset_sync = 2'b11;
 
 always @(posedge clk_pixel or posedge hdmi_reset_request) begin
@@ -823,6 +857,25 @@ end
 
 wire osd_pixel_request;
 wire osd_frame_request;
+
+`ifdef ENABLE_RTG
+// rtg mode as seen in the pixel clock domain. It only changes while the hdmi
+// output is held in reset.
+(* ASYNC_REG = "TRUE" *) reg [1:0] rtg_mode_pix = 2'b00;
+always @(posedge clk_pixel) rtg_mode_pix <= { rtg_mode_pix[0], rtg_mode };
+wire rtg_ext_mode = rtg_mode_pix[1];
+
+// the rtg picture (clk_pixel domain) replaces the native video in front of the
+// OSD, so the OSD is also shown on top of the rtg screen
+wire [23:0] rtg_rgb;
+wire [5:0] osd_r_in = rtg_ext_mode ? rtg_rgb[23:18] : {osd_rgb[11:8], 2'b00};
+wire [5:0] osd_g_in = rtg_ext_mode ? rtg_rgb[15:10] : {osd_rgb[7:4],  2'b00};
+wire [5:0] osd_b_in = rtg_ext_mode ? rtg_rgb[ 7: 2] : {osd_rgb[3:0],  2'b00};
+`else
+wire [5:0] osd_r_in = {osd_rgb[11:8], 2'b00};
+wire [5:0] osd_g_in = {osd_rgb[7:4],  2'b00};
+wire [5:0] osd_b_in = {osd_rgb[3:0],  2'b00};
+`endif
 
 // Launch the native RGB and hsync / vsync half a chipset cycle before its next rising edge.
 always @(negedge clk_28m) begin
@@ -837,9 +890,9 @@ osd_u8g2 osd_u8g2 (
         .pixel_request(osd_pixel_request),
         .frame_request(osd_frame_request),
 
-        .r_in({osd_rgb[11:8], 2'b00}),
-        .g_in({osd_rgb[7:4],  2'b00}),
-        .b_in({osd_rgb[3:0],  2'b00}),
+        .r_in(osd_r_in),
+        .g_in(osd_g_in),
+        .b_in(osd_b_in),
 
         .clk(clk_28m),
         .reset(rst_28m),
@@ -946,6 +999,17 @@ wire [15:0] fastram_din;
 wire [1:0] fastram_be = {fastram_uds,fastram_lds};  
 wire fastram_wr;
 wire fastram_ready;
+
+`ifdef ENABLE_RTG
+// cpu access to the rtg registers and the rtg line fetch port of the sdram
+wire        rtg_sel, rtg_rd, rtg_wr;
+wire [10:1] rtg_addr;
+wire [15:0] rtg_din, rtg_dout;
+wire        rtg_reset;
+wire        rtg_mem_req, rtg_mem_dv, rtg_mem_ack;
+wire [20:0] rtg_mem_addr;
+wire [31:0] rtg_mem_data;
+`endif
    
 wire [15:0] sdram_dout;
 wire [47:0] chip48;         // upper 48 bits of 64 bit aligned chipram reads (AGA fmode>0)
@@ -1103,7 +1167,18 @@ nanomig nanomig
 `endif
  .fastram_din(fastram_din),
  .fastram_wr(fastram_wr),
+`ifdef ENABLE_RTG
+ .fastram_ready(fastram_ready),
+ .rtg_sel(rtg_sel),
+ .rtg_rd(rtg_rd),
+ .rtg_wr(rtg_wr),
+ .rtg_addr(rtg_addr),
+ .rtg_din(rtg_din),
+ .rtg_dout(rtg_dout),
+ .rtg_reset(rtg_reset)
+`else
  .fastram_ready(fastram_ready)
+`endif
 );
 
 wire flash_ready;
@@ -1364,7 +1439,18 @@ sdram #(
 	.p2_ds         ( fastram_be      ), // upper/lower data strobe
 	.p2_cs         ( fastram_sel     ), // cpu/chipset requests read/wrie
 	.p2_we         ( fastram_wr      ),  // cpu/chipset requests write
+`ifdef ENABLE_RTG
+	.p2_ack        ( fastram_ready   ),
+
+	// rtg scanout port
+	.rtg_cs        ( rtg_mem_req     ),
+	.rtg_addr      ( rtg_mem_addr    ),
+	.rtg_dout      ( rtg_mem_data    ),
+	.rtg_dv        ( rtg_mem_dv      ),
+	.rtg_ack       ( rtg_mem_ack     )
+`else
 	.p2_ack        ( fastram_ready   )
+`endif
 );
 
 // run the flash a 85MHz. This is only used at power-up to copy kickstart
@@ -1433,7 +1519,14 @@ reg [AUDIO_ACC_WIDTH-1:0] aclk_acc;
 reg                       clk_audio;
 reg                       aclk_tick;
 
-always @(posedge clk_pixel) begin
+`ifdef ENABLE_RTG
+// the pixel clock changes with the rtg mode, the audio is timed by clk_28m
+wire clk_audio_gen = clk_28m;
+`else
+wire clk_audio_gen = clk_pixel;
+`endif
+
+always @(posedge clk_audio_gen) begin
     aclk_acc  <= aclk_acc + AUDIO_INC;
     clk_audio <= aclk_acc[AUDIO_ACC_WIDTH-1];                 // msb of the accumulator = 48kHz
     aclk_tick <= (clk_audio != aclk_acc[AUDIO_ACC_WIDTH-1]);  // high the cycle after each edge
@@ -1502,8 +1595,17 @@ end
 wire [2:0] tmds;
 wire tmds_clock;
 
+`ifdef ENABLE_RTG
+wire [10:0] rtg_cx;
+wire  [9:0] rtg_cy;
+`endif
+
 hdmi #(
+`ifdef ENABLE_RTG
+    .VIDEO_RATE(42500000),   // sizes the audio clock regeneration counter for the faster rtg clock
+`else
     .VIDEO_RATE(`PIXEL_CLOCK),
+`endif
     .AUDIO_RATE(AUDIO_RATE),
     .AUDIO_BIT_WIDTH(16),
     .VENDOR_NAME( { "MiSTle", 16'd0} ),
@@ -1527,8 +1629,50 @@ hdmi #(
     .reset(hdmi_reset_sync[1]),
     .osd_pixel_request(osd_pixel_request),
     .osd_frame_request(osd_frame_request),
+`ifdef ENABLE_RTG
+    .ext_mode(rtg_ext_mode),
+    .rtg_cx(rtg_cx),
+    .rtg_cy(rtg_cy),
+`endif
     .rgb( { video_red, 2'b00, video_green, 2'b00, video_blue, 2'b00 } )
 );
+
+`ifdef ENABLE_RTG
+// RTG scanout into the free running 800x600 raster of the hdmi module. The
+// framebuffer is in Zorro II fast ram, its cpu address is translated into the
+// sdram address of the ENABLE_RAM32 memory map.
+rtg_video #(
+  .H_TOTAL(1056), .H_ACTIVE(800), .V_TOTAL(670), .V_ACTIVE(600),
+`ifdef ENABLE_RAM32
+  .RAM32_MAP(1),
+`else
+  .RAM32_MAP(0),
+`endif
+  .MEM_BURST16(`SDRAM_DATA_WIDTH == 32)
+) rtg_video (
+  .clk_bus   ( clk_28m     ),
+  .reset_bus ( rst_28m || rtg_reset ),
+  .reg_sel   ( rtg_sel     ),
+  .reg_rd    ( rtg_rd      ),
+  .reg_wr    ( rtg_wr      ),
+  .reg_addr  ( rtg_addr    ),
+  .reg_din   ( rtg_din     ),
+  .reg_dout  ( rtg_dout    ),
+  .rtg_enable( rtg_enable  ),
+
+  .clk_mem   ( clk_85m     ),
+  .mem_req   ( rtg_mem_req ),
+  .mem_addr  ( rtg_mem_addr),
+  .mem_data  ( rtg_mem_data),
+  .mem_dv    ( rtg_mem_dv  ),
+  .mem_ack   ( rtg_mem_ack ),
+
+  .clk_pix   ( clk_pixel   ),
+  .cx        ( rtg_cx      ),
+  .cy        ( rtg_cy      ),
+  .rgb       ( rtg_rgb     )
+);
+`endif
 
 // differential output
 ELVDS_OBUF tmds_bufds [3:0] (
@@ -1541,7 +1685,7 @@ ELVDS_OBUF tmds_bufds [3:0] (
 `ifdef ENABLE_DRIVE_SOUNDS
 `ifdef HQ_DRIVE_SOUNDS
 drive_sounds_hq drive_sounds_inst (
-    .clk     (clk_pixel),
+    .clk     (clk_audio_gen),
     .aclk_tick (aclk_tick),
 	.enable  (osd_drive_sounds),
     //.fdd_led (led[1]),
@@ -1551,7 +1695,7 @@ drive_sounds_hq drive_sounds_inst (
 );
 `else
 drive_sounds_min drive_sounds_inst (
-    .clk     (clk_pixel),
+    .clk     (clk_audio_gen),
     .aclk_tick (aclk_tick),
 	.enable  (osd_drive_sounds),
     .hdd_led (led[2]),

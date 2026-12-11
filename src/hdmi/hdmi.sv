@@ -67,6 +67,14 @@ module hdmi
 
     input logic [23:0] rgb,
 
+`ifdef ENABLE_RTG
+    // 1: free running 800x600 raster for the RTG (pixel clock 42.5MHz, see
+    // amigaclks.v). Must only change while reset is active.
+    input logic        ext_mode,
+    output logic [10:0] rtg_cx,      // current position, for the rtg scanout
+    output logic  [9:0] rtg_cy,
+`endif
+
     input  logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word [0:1],
 
     // These outputs go to your HDMI port
@@ -90,7 +98,12 @@ localparam [9:0] DBLNTSC_SCREEN_HEIGHT = 10'd480; // Amiga generates 454 scanlin
 logic hsync;
 logic vsync;
 
+`ifdef ENABLE_RTG
+// Amiga timing and the CEA modes use negative sync, 800x600 positive sync
+wire [1:0] invert = ext_mode ? 2'b00 : 2'b11;
+`else
 localparam [1:0] invert = 2'b11;
+`endif
 
 logic [7:0] cea_pal    = 8'd17; // 720x576p @ 50Hz
 logic [7:0] cea_pal_i  = 8'd21; // 720(1440)x576i @ 50Hz
@@ -98,19 +111,35 @@ logic [7:0] cea_ntsc   = 8'd02; // 720x480p @ 59.94/60Hz
 logic [7:0] cea_ntsc_i = 8'd06; // 720(1440)x480i @ 59.94/60Hz
 
 logic [9:0] screen_width;
+`ifdef ENABLE_RTG
+// RTG raster: 800x600, 1056x670 total, hsync 40/128, vsync 1/4. With the 42.5MHz
+// pixel clock this gives 40.2kHz / 60.1Hz (VESA 800x600@60 uses 40MHz and 628 lines).
+wire [9:0] hsync_pulse_start = ext_mode ? 10'd40 : 10'd24;
+`else
 localparam [9:0] hsync_pulse_start = 10'd24;
+`endif
 logic [9:0] hsync_pulse_size;
 
 logic [9:0] last_line_y;
 logic [9:0] screen_height;
 
+`ifdef ENABLE_RTG
+wire [9:0] vsync_pulse_start = ext_mode ? 10'd1 : 10'd5;
+wire [9:0] vsync_pulse_size  = ext_mode ? 10'd4 : 10'd5;
+`else
 localparam [9:0] vsync_pulse_start = 10'd5;
 localparam [9:0] vsync_pulse_size = 10'd5;
+`endif
 
 logic [7:0] video_id_code;
 
 logic [10:0] cx;
 logic  [9:0] cy;
+
+`ifdef ENABLE_RTG
+assign rtg_cx = cx;
+assign rtg_cy = cy;
+`endif
 
 // HTOTAL is inclusive and each Amiga colour clock spans eight HDMI pixels
 // in native modes. The scan-doubled raster uses the existing 908-pixel line.
@@ -170,7 +199,12 @@ logic [6:0] offset_y_r;
 
 logic sync_done;
 
+`ifdef ENABLE_RTG
+// the rtg raster runs free and never synchronizes to the Amiga video
+wire raster_commit = (offset_x_r == 0) && (offset_y_r == 0) && !sync_done && !ext_mode;
+`else
 wire raster_commit = (offset_x_r == 0) && (offset_y_r == 0) && !sync_done;
+`endif
 
 wire  [3:0] video_mode = {native_scan, pal_mode, long_frame || interlace, interlace};
 logic [3:0] video_mode_d;
@@ -213,8 +247,13 @@ end
 always_ff @(posedge clk_pixel) begin
     if (reset)
     begin
+`ifdef ENABLE_RTG
+        screen_width <= ext_mode ? 10'd800 : NATIVE_SCREEN_WIDTH;
+        hsync_pulse_size <= ext_mode ? 10'd128 : 10'd72;
+`else
         screen_width <= NATIVE_SCREEN_WIDTH;
         hsync_pulse_size <= 10'd72;
+`endif
         screen_mode_d <= screen_mode;
     end
     else if (raster_commit)
@@ -246,10 +285,17 @@ always_ff @(posedge clk_pixel) begin
         offset_x_r <= 0;
         offset_y_r <= 0;
 
+`ifdef ENABLE_RTG
+        last_pixel_x <= ext_mode ? 11'd1055 : NATIVE_FRAME_WIDTH - 11'd1;
+        last_line_y <= ext_mode ? 10'd669 : NATIVE_FRAME_HEIGHT - 10'd1;
+        screen_height <= ext_mode ? 10'd600 : PAL_SCREEN_HEIGHT;
+        video_id_code <= ext_mode ? 8'd0 : cea_pal;  // no CTA VIC for 800x600
+`else
         last_pixel_x <= NATIVE_FRAME_WIDTH - 11'd1;
         last_line_y <= NATIVE_FRAME_HEIGHT - 10'd1;
         screen_height <= PAL_SCREEN_HEIGHT;
         video_id_code <= cea_pal;
+`endif
 
         video_mode_d <= video_mode;
     end

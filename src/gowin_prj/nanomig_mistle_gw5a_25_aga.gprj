@@ -8,6 +8,7 @@
        <File path="../mistle/gw5a_25/config_mistle_gw5a_25_aga.vh" type="file.verilog" enable="1"/>
        <File path="../mistle/gw5a_25/amigaclks.v" type="file.verilog" enable="1"/>
        <File path="../top.sv" type="file.verilog" enable="1"/>
+       <File path="../mistle/gw5a_25/gowin_pll/pll_142m_rtg.v" type="file.verilog" enable="1"/>
        <File path="../tang/primer25k/gowin_clkdiv/gowin_clkdiv.v" type="file.verilog" enable="1"/>
        <File path="../tang/primer25k/gowin_pll/pll_142m.v" type="file.verilog" enable="1"/>
        <File path="../tang/primer25k/gowin_pll/pll_142m_mod.v" type="file.verilog" enable="1"/>
@@ -81,6 +82,7 @@
        <File path="../hdmi/serializer.sv" type="file.verilog" enable="1"/>
        <File path="../hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
        <File path="../hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
+       <File path="../rtg/rtg_video.sv" type="file.verilog" enable="1"/>
        <File path="../misc/ws2812.v" type="file.verilog" enable="1"/>
        <File path="../misc/mcu_spi.v" type="file.verilog" enable="1"/>
        <File path="../misc/sysctrl.v" type="file.verilog" enable="1"/>

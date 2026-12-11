@@ -475,10 +475,15 @@ if {$dev eq "nano20k"} {
 	# being mapped as a Zorro III fast ram board
 	lappend defines "ENABLE_Z3"
 
+	# Picasso96 style RTG on a 800x600 hdmi raster (42.5MHz pixel clock from
+	# a second pll output, switched by DCS clock selectors), see src/rtg/README.md
+	lappend defines "ENABLE_RTG"
+
 	set_option_int -convert_sdp32_36_to_sdp16_18 0
 
 	# once tg68k is enabled add its timing constraints
 	lappend sdc mistle/gw5a_25/nanomig_tg68k.sdc
+	lappend sdc mistle/gw5a_25/nanomig_rtg.sdc
     }
 	
     set dev_path "mistle/gw5a_25"
@@ -825,6 +830,11 @@ if {$dev eq "nano20k"} {
     add_file_v mistle/gw5a_25/amigaclks.v
     add_file_v top.sv
 
+    # the rtg needs an additional pll output
+    if {[lsearch -exact $defines "ENABLE_RTG"] >= 0} {
+	add_file_v mistle/gw5a_25/gowin_pll/pll_142m_rtg.v
+    }
+
     add_file_v tang/primer25k/gowin_clkdiv/gowin_clkdiv.v
     add_file_v tang/primer25k/gowin_pll/pll_142m.v
     add_file_v tang/primer25k/gowin_pll/pll_142m_mod.v
@@ -1035,6 +1045,10 @@ if {[lsearch -exact $defines "ENABLE_HDMI"] >= 0} {
     add_file_v hdmi/serializer.sv
     add_file_v hdmi/source_product_description_info_frame.sv
     add_file_v hdmi/tmds_channel.sv
+
+    if {[lsearch -exact $defines "ENABLE_RTG"] >= 0} {
+	add_file_v rtg/rtg_video.sv
+    }
 }
 
 # include ws2812 unless it's disabled

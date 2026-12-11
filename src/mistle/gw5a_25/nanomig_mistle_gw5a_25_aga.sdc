@@ -1,6 +1,7 @@
 // do not edit, auto generated from:
 // mistle/gw5a_25/nanomig_common.sdc
 // mistle/gw5a_25/nanomig_tg68k.sdc
+// mistle/gw5a_25/nanomig_rtg.sdc
 // hdmi/video_mode.sdc
 
 create_clock -name clk85 -period 11.764 -waveform {0 5.882} [get_ports {O_sdram_clk}] -add
@@ -46,6 +47,14 @@ set_false_path -from [get_cells {sysctrl/system_cpu*}]
 // true two cycle paths
 set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -setup -end 2
 set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -hold -end 1
+// ENABLE_RTG: the hdmi clocks are switched between the native clocks and the
+// 800x600 RTG clocks by two DCS clock selectors (see amigaclks.v). The RTG
+// clocks are only used for the rtg raster, all transfers between them and the
+// system clocks go through synchronizers, dual clock block rams or registers
+// that are only written while the rtg pixel side ignores them.
+create_clock -name clk_hdmi_rtg -period 4.705 -waveform {0 2.352} [get_nets {clk_pixel_x5}] -add
+create_clock -name clk_pix_rtg -period 23.529 -waveform {0 11.764} [get_nets {clk_pixel}] -add
+set_clock_groups -asynchronous -group [get_clocks {clk_hdmi_rtg clk_pix_rtg}] -group [get_clocks {clk28 clk85 clk_hdmi clk_audio}]
 // Agnus supplies PAL/NTSC, the long-field flag, interlace, and native raster timing to HDMI.
 set_false_path -from [get_regs {*minimig/AGNUS1/bc1/display_pal*}] -to [get_regs {hdmi/*}]
 set_false_path -from [get_regs {*minimig/AGNUS1/bc1/long_frame*}] -to [get_regs {hdmi/*}]
