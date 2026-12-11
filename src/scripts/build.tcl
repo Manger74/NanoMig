@@ -465,11 +465,12 @@ if {$dev eq "nano20k"} {
 	lappend defines "ENABLE_RAM32" "CHIPRAM_CACHE"
 	lappend defines "UART_FIFO_BSRAM"
 
-	# no 68010, no WS2812 led and no AT modem to save logic, the device
-	# is almost full. MIDI stays as it costs next to no logic and its
-	# pins are part of the shared constraints file.
+	# no 68010 to save logic, the device is almost full. The WS2812
+	# status led and the AT modem (serial port via the companion) are
+	# enabled. MIDI stays as it costs next to no logic and its pins are
+	# part of the shared constraints file.
 	lappend defines "DISABLE_TG68K_010" "ENABLE_TG68K_MENU_NO_010"
-	lappend defines "NO_WS2812"
+	lappend defines "ENABLE_AT_MODEM"
 
 	# full 32 bit 68020 option with the 4MB of unused sdram at $C00000
 	# being mapped as a Zorro III fast ram board
