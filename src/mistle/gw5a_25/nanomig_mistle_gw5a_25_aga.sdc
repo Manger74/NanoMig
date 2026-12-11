@@ -53,7 +53,7 @@ set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/
 // system clocks go through synchronizers, dual clock block rams or registers
 // that are only written while the rtg pixel side ignores them.
 create_clock -name clk_hdmi_rtg -period 4.705 -waveform {0 2.352} [get_nets {clk_pixel_x5}] -add
-create_clock -name clk_pix_rtg -period 23.529 -waveform {0 11.764} [get_nets {clk_pixel}] -add
+create_clock -name clk_pix_rtg -period 23.529 -waveform {0 11.764} [get_pins {amigaclks/clk_div_5_rtg/clkdiv_inst/CLKOUT}]
 set_clock_groups -asynchronous -group [get_clocks {clk_hdmi_rtg clk_pix_rtg}] -group [get_clocks {clk28 clk85 clk_hdmi clk_audio}]
 // Agnus supplies PAL/NTSC, the long-field flag, interlace, and native raster timing to HDMI.
 set_false_path -from [get_regs {*minimig/AGNUS1/bc1/display_pal*}] -to [get_regs {hdmi/*}]
