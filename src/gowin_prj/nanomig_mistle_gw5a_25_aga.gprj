@@ -83,7 +83,6 @@
        <File path="../hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
        <File path="../hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
        <File path="../rtg/rtg_video.sv" type="file.verilog" enable="1"/>
-       <File path="../misc/ws2812.v" type="file.verilog" enable="1"/>
        <File path="../misc/mcu_spi.v" type="file.verilog" enable="1"/>
        <File path="../misc/sysctrl.v" type="file.verilog" enable="1"/>
        <File path="../misc/hid.v" type="file.verilog" enable="1"/>

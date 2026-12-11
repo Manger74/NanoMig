@@ -13,6 +13,8 @@ create_clock -name clk_pix_hdmi -period 23.529 -waveform {0 11.764} [get_pins {a
 // is quasi static when it is used.
 set_false_path -from [get_regs {rtg_video/f_toggle*}] -to [get_regs {rtg_video/tgl_sync*}]
 set_false_path -from [get_regs {rtg_video/f_bursts*}] -to [get_regs {rtg_video/m_*}]
+// f_bursts != 0 also gates the start of the fetch (mem_req, f_busy is merged into it), same quasi static payload
+set_false_path -from [get_regs {rtg_video/f_bursts*}] -to [get_regs {rtg_video/mem_req*}]
 set_false_path -from [get_regs {rtg_video/f_buf*}] -to [get_regs {rtg_video/m_*}]
 set_false_path -from [get_regs {rtg_video/r_addr*}] -to [get_regs {rtg_video/m_*}]
 // single bit flags into two stage synchronizers

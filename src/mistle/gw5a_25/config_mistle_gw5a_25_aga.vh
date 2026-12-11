@@ -24,12 +24,12 @@
 `define DENISE_RAM
 `define ENABLE_TURBO
 `define ENABLE_RAM32
-`define ENABLE_Z3
-`define ENABLE_RTG
+`define CHIPRAM_CACHE
+`define UART_FIFO_BSRAM
 `define DISABLE_TG68K_010
 `define ENABLE_TG68K_MENU_NO_010
 `define NO_WS2812
-`define CHIPRAM_CACHE
-`define UART_FIFO_BSRAM
+`define ENABLE_Z3
+`define ENABLE_RTG
 `define DENISE_BITPLANE_EBR
 `define XML_GZIP_LEN 1024

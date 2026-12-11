@@ -34,3 +34,9 @@ set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS
 // unconstrained the path is only met by lucky placement, and when it is not
 // the captured sample words pick up wrong bits - audible as noisy samples.
 set_false_path -from [get_regs {*packet_picker/audio_sample_word_transfer*}] -to [get_regs {*packet_picker/audio_sample_word_buffer*}]
+
+// The pll lock (rLockOut of the pll init block, clk_osc domain) is an asynchronous
+// reset: it clears the reset synchronizers in rst_sync and the clock dividers.
+// Its release is resynchronized by the three stage chains in rst_sync, so the
+// recovery/removal checks into the 28/85MHz domains do not apply.
+set_false_path -from [get_regs {amigaclks/pll_hdmi/u_pll_init/rLockOut*}]

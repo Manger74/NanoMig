@@ -40,6 +40,12 @@ set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS
 // unconstrained the path is only met by lucky placement, and when it is not
 // the captured sample words pick up wrong bits - audible as noisy samples.
 set_false_path -from [get_regs {*packet_picker/audio_sample_word_transfer*}] -to [get_regs {*packet_picker/audio_sample_word_buffer*}]
+
+// The pll lock (rLockOut of the pll init block, clk_osc domain) is an asynchronous
+// reset: it clears the reset synchronizers in rst_sync and the clock dividers.
+// Its release is resynchronized by the three stage chains in rst_sync, so the
+// recovery/removal checks into the 28/85MHz domains do not apply.
+set_false_path -from [get_regs {amigaclks/pll_hdmi/u_pll_init/rLockOut*}]
 set_false_path -from [get_cells {sysctrl/system_turbo*}]
 set_false_path -from [get_cells {sysctrl/system_cpu*}]
 // the TG68K advances at most every second clk28 cycle (CPU_SLOW14 in
@@ -62,6 +68,8 @@ create_clock -name clk_pix_hdmi -period 23.529 -waveform {0 11.764} [get_pins {a
 // is quasi static when it is used.
 set_false_path -from [get_regs {rtg_video/f_toggle*}] -to [get_regs {rtg_video/tgl_sync*}]
 set_false_path -from [get_regs {rtg_video/f_bursts*}] -to [get_regs {rtg_video/m_*}]
+// f_bursts != 0 also gates the start of the fetch (mem_req, f_busy is merged into it), same quasi static payload
+set_false_path -from [get_regs {rtg_video/f_bursts*}] -to [get_regs {rtg_video/mem_req*}]
 set_false_path -from [get_regs {rtg_video/f_buf*}] -to [get_regs {rtg_video/m_*}]
 set_false_path -from [get_regs {rtg_video/r_addr*}] -to [get_regs {rtg_video/m_*}]
 // single bit flags into two stage synchronizers
