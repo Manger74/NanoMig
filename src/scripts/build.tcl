@@ -466,11 +466,18 @@ if {$dev eq "nano20k"} {
 	lappend defines "UART_FIFO_BSRAM"
 
 	# no 68010 to save logic, the device is almost full. The WS2812
-	# status led and the AT modem (serial port via the companion) are
-	# enabled. MIDI stays as it costs next to no logic and its pins are
-	# part of the shared constraints file.
+	# status led is enabled. MIDI stays as it costs next to no logic and
+	# its pins are part of the shared constraints file.
 	lappend defines "DISABLE_TG68K_010" "ENABLE_TG68K_MENU_NO_010"
-	lappend defines "ENABLE_AT_MODEM"
+
+	# The AT modem (serial port via the companion) is disabled in this
+	# variant to make room for the nanoport network card. Re-enable it by
+	# uncommenting the following line (and removing ENABLE_NANOPORT).
+	# lappend defines "ENABLE_AT_MODEM"
+
+	# nanoport network card (Zorro II I/O), SANA-II driver nanoport.device,
+	# needs the NANO_PORT_FINAL FPGA Companion firmware, see doc/NANOPORT.md
+	lappend defines "ENABLE_NANOPORT"
 
 	# full 32 bit 68020 option with the 4MB of unused sdram at $C00000
 	# being mapped as a Zorro III fast ram board
@@ -1065,6 +1072,11 @@ add_file_v misc/osd_u8g2.v
 add_file_v misc/sd_card.v
 add_file_v misc/sd_rw.v
 add_file_v misc/sdcmd_ctrl.v
+
+# nanoport network card
+if {[lsearch -exact $defines "ENABLE_NANOPORT"] >= 0} {
+    add_file_v misc/nanoport.v
+}
 
 add_file_v misc/flash_dspi.v
 add_file_v misc/sdram.sv
