@@ -6,6 +6,7 @@
 #   REPO  NanoMig-Repo           (Standard: ~/NanoMig)
 #   OUT   Zielordner             (Standard: ~/NanoMig_RTG_LITE)
 #   GOWIN Gowin-IDE              (Standard: ~/gowin)
+#   SRC   Quelle des Branches    (Standard: github.com/Manger74/NanoMig)
 #   VASM, NDK_INC, P96_INC       wie fuer src/rtg/amiga/build_card.sh
 #
 # Dein Checkout bleibt unberuehrt: gebaut wird in einem eigenen git-worktree
@@ -15,6 +16,7 @@ REPO=${REPO:-$HOME/NanoMig}
 OUT=${OUT:-$HOME/NanoMig_RTG_LITE}
 GOWIN=${GOWIN:-$HOME/gowin}
 WT=$REPO/.wt_rtg_lite
+SRC=${SRC:-https://github.com/Manger74/NanoMig.git}
 
 : "${NDK_INC:?NDK_INC setzen (NDK-Assembler-Includes, mit / am Ende)}"
 : "${P96_INC:?P96_INC setzen (Picasso96Develop)}"
@@ -22,11 +24,12 @@ command -v "${VASM:-vasmm68k_mot}" >/dev/null || { echo "vasmm68k_mot nicht gefu
 
 # --- Quellstand: Branch RTG_LITE in eigenem worktree ---
 cd "$REPO"
-git fetch origin RTG_LITE
+git fetch "$SRC" RTG_LITE
+REV=$(git rev-parse FETCH_HEAD)
 if [ -d "$WT" ]; then
-  git -C "$WT" checkout -q --detach origin/RTG_LITE
+  git -C "$WT" checkout -q --detach "$REV"
 else
-  git worktree add -q --detach "$WT" origin/RTG_LITE
+  git worktree add -q --detach "$WT" "$REV"
   grep -qx '.wt_rtg_lite/' .git/info/exclude 2>/dev/null || echo '.wt_rtg_lite/' >> .git/info/exclude
 fi
 REV=$(git -C "$WT" rev-parse --short HEAD)
