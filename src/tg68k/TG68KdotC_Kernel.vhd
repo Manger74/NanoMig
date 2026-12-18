@@ -131,6 +131,7 @@ entity TG68KdotC_Kernel is
 		berr						: in std_logic;
 --		CPU						: in std_logic_vector(1 downto 0):="00";  -- 00->68000  01->68010  11->68020(only some parts - yet)
 		CPU						: in std_logic_vector(1 downto 0);
+		cpu030					: in std_logic := '0';	-- with CPU="11": 68EC030 CACR model
 		addr_out					: out std_logic_vector(31 downto 0);
 		data_write				: out std_logic_vector(15 downto 0);
 		nWr						: out std_logic;
@@ -358,6 +359,7 @@ architecture logic of TG68KdotC_Kernel is
 	signal movec_data			: std_logic_vector(31 downto 0);
 	signal VBR					: std_logic_vector(31 downto 0);
 	signal CACR					: std_logic_vector(3 downto 0);
+	signal CACR030				: std_logic_vector(13 downto 0);
 	signal DFC					: std_logic_vector(2 downto 0);
 	signal SFC					: std_logic_vector(2 downto 0);
 	
@@ -4075,18 +4077,22 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 -----------------------------------------------------------------------------
 -- MOVEC
 -----------------------------------------------------------------------------
-  process (clk, SFC, DFC, VBR, CACR, brief)
+  process (clk, SFC, DFC, VBR, CACR, CACR030, cpu030, brief)
   begin
 	-- all other hexa codes should give illegal isntruction exception
 	if rising_edge(clk) then
 	  if Reset = '1' then
 		VBR <= (others => '0');
 		CACR <= (others => '0');
+		CACR030 <= (others => '0');
 	  elsif clkena_lw = '1' and exec(movec_wr) = '1' then
 		case brief(11 downto 0) is
 		  when X"000" => SFC <= reg_QA(2 downto 0); -- SFC -- 68010+
 		  when X"001" => DFC <= reg_QA(2 downto 0); -- DFC -- 68010+
-		  when X"002" => CACR <= reg_QA(3 downto 0); -- 68020+
+		  when X"002" =>  -- 68020+
+			CACR    <= reg_QA(3 downto 0);
+			CACR(3) <= reg_QA(3) or (cpu030 and reg_QA(11));	-- 030: CI or CD -> cache clear
+			CACR030 <= reg_QA(13 downto 0) and "11001100010011";	-- 030 R/W bits WA,DBE,FD,ED,IBE,FI,EI ($3313)
 		  when X"800" => NULL; -- USP -- 68010+
 		  when X"801" => VBR <= reg_QA; -- 68010+
 		  when X"802" => NULL; -- CAAR -- 68020+
@@ -4101,7 +4107,12 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 	case brief(11 downto 0) is
 		when X"000" => movec_data <= "00000000000000000000000000000" & SFC;
 		when X"001" => movec_data <= "00000000000000000000000000000" & DFC;
-	  when X"002" => movec_data <= "0000000000000000000000000000" & (CACR AND "0011");
+	  when X"002" =>
+		if cpu030 = '1' then
+		  movec_data <= "000000000000000000" & CACR030;
+		else
+		  movec_data <= "0000000000000000000000000000" & (CACR AND "0011");
+		end if;
 
 	  when X"801" => 
 		movec_data <= VBR;

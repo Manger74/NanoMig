@@ -51,6 +51,7 @@ module cpu_wrapper
 	input		  ph2,
 
 	input [1:0]	  cpucfg,
+	input		  cpu030,
 	input [2:0]	  fastramcfg,
 	input [1:0]	  chipramcfg,
 	input [1:0]	  slowramcfg,
@@ -432,6 +433,7 @@ cpu_inst_p
   .IPL_autovector(1'b1),
   .berr(1'b0),
   .CPU(cpucfg),
+  .cpu030(cpu030),
   .addr_out(cpu_addr_p),
   .data_write(cpu_dout_p),
   .nWr(wr_p),

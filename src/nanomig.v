@@ -215,7 +215,8 @@ wire [23:1] chip_addr;
 
 wire	    ovl;
    
-wire [1:0] cpucfg = cpu_config; // CPU-Type: 00 = 68000, 01 = 68010, 11 = 68020
+wire       cpu030 = (cpu_config == 2'b10);         // 10 = 68EC030
+wire [1:0] cpucfg = cpu030 ? 2'b11 : cpu_config; // CPU-Type: 00 = 68000, 01 = 68010, 11 = 68020
 wire [1:0] chipram_config = memory_config[1:0];
 `ifndef ENABLE_RAM32
 // steal 1.5MiB SlowRAM when FastRAM is set to 2'b11
@@ -308,6 +309,7 @@ cpu_wrapper cpu_wrapper
 	.chip_ipl     (chip_ipl        ),
 
 	.cpucfg       (cpucfg          ),
+	.cpu030       (cpu030          ),
 	.turbocfg     (turbocfg        ),
 	.fastramcfg   (fastram_config  ),
 	.chipramcfg   (chipram_config  ),
