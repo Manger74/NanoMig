@@ -341,6 +341,8 @@ if {$dev eq "nano20k"} {
 	puts "Building RTG variant ($rtg)"
 	append board "_$rtg"
 	lappend defines "HDMI_VIDEO_MODES" "ENABLE_RTG"
+	# to make room the rtg builds have no virtual AT modem (and no drive sounds, see below)
+	set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
 	if {$rtg eq "rtglite"} { lappend defines "RTG_LITE" }
     }
 	
@@ -377,10 +379,11 @@ if {$dev eq "nano20k"} {
 	
 	lappend defines "ENABLE_HDMI"
 
-	# all non-lcd builds use drive sounds, the rtg builds only the
-	# single click variant to make room
-	lappend defines "ENABLE_DRIVE_SOUNDS"
-	if {$rtg eq ""} { lappend defines "HQ_DRIVE_SOUNDS" }
+	# all non-lcd builds use drive sounds except the rtg builds (to make room)
+	if {$rtg eq ""} {
+	    lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
+	    lappend cst tang/nano20k/nanomig_buzzer.cst
+	}
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"
 	lappend defines	"ENABLE_MIDI"

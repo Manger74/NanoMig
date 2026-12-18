@@ -19,8 +19,8 @@ Build (from `src/`, Gowin IDE installed in `$HOME/gowin`):
 The options `rtg` and `rtglite` of `scripts/build.tcl` (Tang Nano 20K, only
 together with `aga`) add `HDMI_VIDEO_MODES`, `ENABLE_RTG` (and `RTG_LITE`), the
 scanout source and a tmds clock constraint for 199.5 MHz
-(`tang/nano20k/nanomig_hdmi_rtg.sdc`). To make room the RTG builds use the
-single click drive sounds instead of `HQ_DRIVE_SOUNDS`. The bitstream is
+(`tang/nano20k/nanomig_hdmi_rtg.sdc`). To make room the RTG builds have no
+drive sounds (no buzzer pin) and no virtual AT modem (`ENABLE_AT_MODEM`). The bitstream is
 `impl/pnr/nanomig_tang_nano20k_aga_rtg.fs` (`..._rtglite.fs`).
 
 The 800x600 raster is the `ext_mode` of `hdmi/hdmi.sv`: while it is selected

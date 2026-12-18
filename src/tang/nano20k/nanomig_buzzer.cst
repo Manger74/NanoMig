@@ -1,0 +1,3 @@
+// BUZZER for floppy & HDD drive sounds
+IO_LOC "buzzer" 53;
+IO_PORT "buzzer" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=DOWN;
