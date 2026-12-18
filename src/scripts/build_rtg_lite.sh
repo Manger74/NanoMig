@@ -52,7 +52,7 @@ gw_sh scripts/build_020_video.tcl rtglite 2>&1 | tee build_rtglite.log
 # --- gemeinsamer Ordner ---
 mkdir -p "$OUT"
 cp "$FS"                                 "$OUT/nanomig_20_rtglite.fs"
-if [ -z "$SKIP_CARD" ]; then cp rtg/amiga/minimig_lite.card "$OUT/minimig.card"; else echo "Treiber nicht gebaut (SKIP_CARD)"; fi
+if [ -z "$SKIP_CARD" ]; then cp rtg/amiga/cards/minimig_lite.card "$OUT/minimig.card"; else echo "Treiber nicht gebaut (SKIP_CARD)"; fi
 cp rtg/amiga/minimig.card.asm            "$OUT/minimig_lite.card.asm"
 cp build_rtglite.log                     "$OUT/"
 for r in impl/pnr/nanomig_20_rtglite.rpt.txt impl/pnr/nanomig_20_rtglite.tr.html impl/pnr/nanomig_20_rtglite_tr_content.html; do
