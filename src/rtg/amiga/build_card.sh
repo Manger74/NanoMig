@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the NanoMig P96 drivers with vasm:
 #   minimig.card          800x600 core (rtg)
+#   minimig_lite.card     800x600 8 bit lite core (rtglite), 512 KB video memory
 # Picasso96 loads LIBS:Picasso96/minimig.card: copy the file of your core under that name.
 #   NDK_INC  directory with the AmigaOS NDK assembler includes (exec/, lvo/, ...), with trailing /
 #   P96_INC  directory with Picasso96Develop (PrivateInclude/boardinfo.i, settings.i, Include/libraries/Picasso96.i)
@@ -16,5 +17,6 @@ build() {   # output, extra options
     -I "$NDK_INC" -I "$P96_INC/PrivateInclude/" -I "$P96_INC/Include/"
 }
 build minimig.card
+build minimig_lite.card -DRTG_LITE=1
 rm -f .minimig.card.tmp.asm
 ls -l minimig*.card

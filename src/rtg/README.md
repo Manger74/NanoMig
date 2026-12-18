@@ -22,6 +22,24 @@ header of `scripts/build_020_video.tcl`).
 
 `sim/run_vmode.sh` checks the sync generator, `sim/run_rtg.sh` the RTG chain.
 
+## Lite variant (`rtglite`)
+
+`gw_sh scripts/build_020_video.tcl rtglite` builds the core with
+`rtg_video_lite.sv` instead of `rtg_video.sv`: 8 bit palette only, the picture
+always fills the whole 800x600 display (no repeat, no viewport, no 16 bit
+formats). Same registers; `$104/$106/$114/$118-$120` are ignored. The line buffer
+needs one block RAM instead of two (yosys estimate: 175 instead of 318 LUTs,
+120 instead of 160 ALUs, 223 instead of 364 FFs, 2 instead of 3 BSRAMs).
+
+Driver: `amiga/minimig_lite.card` (built by `build_card.sh` with `RTG_LITE`),
+copied to `LIBS:Picasso96/minimig.card`. It offers only CLUT and only the
+800x600 mode, and takes 512 KB video memory (one screen is 480000 bytes). The
+tooltype `VIDEOMEMORY=1..7` still selects 1..7 MB; remove it or set
+`VIDEOMEMORY=0` for 512 KB. In Picasso96Mode create only 800x600 CLUT.
+
+`sim/run_rtg_lite.sh` checks the lite chain (stride 800 and 1024, with and
+without 50 % SDRAM load, switch off with stopped pixel clock).
+
 ## Registers (CPU window `$B80000`)
 
 | offset      | function |

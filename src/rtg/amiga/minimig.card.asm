@@ -120,8 +120,17 @@ BUG MACRO
 	ENDC
 	ENDM
 
+; RTG_LITE (assembled as minimig_lite.card, core variant rtglite): the core shows
+; only 8 bit CLUT pictures of exactly RTG_WIDTH x RTG_HEIGHT. The video memory is
+; 512 KB by default (one 800x600x8 screen needs 480000 bytes); the tooltype
+; VIDEOMEMORY=1..7 still selects 1..7 MB.
+	IFD	RTG_LITE
+MEMORY_SIZE EQU (512<<10)
+RTG_RGB_FORMATS EQU (RGBFF_CLUT)
+	ELSE
 MEMORY_SIZE EQU (4<<20)
 RTG_RGB_FORMATS EQU (RGBFF_CLUT|RGBFF_R5G6B5|RGBFF_R5G5B5)
+	ENDC
 
 
 ;------------------------------------------------------------------------------
@@ -181,7 +190,11 @@ MinimigCard:
 	dc.b	'minimig.card',0,0
 	dc.b	'$VER: '
 IDString:
+	IFD	RTG_LITE
+	dc.b	'minimig.card 1.15 (NanoMig 800x600 lite)',0
+	ELSE
 	dc.b	'minimig.card 1.15 (NanoMig 800x600)',0
+	ENDC
 	dc.b	0
 expansionLibName:
 	dc.b	'expansion.library',0
@@ -515,8 +528,13 @@ InitCard:
 	move.l	#113440000,gbi_MemoryClock(a2)
 
 	move.l	#0,(gbi_PixelClockCount+0,a2)
+	IFD	RTG_LITE
+	move.l	#1,(gbi_PixelClockCount+4,a2)
+	move.l	#0,(gbi_PixelClockCount+8,a2)
+	ELSE
 	move.l	#12,(gbi_PixelClockCount+4,a2)
 	move.l	#12,(gbi_PixelClockCount+8,a2)
+	ENDC
 	move.l	#0,(gbi_PixelClockCount+12,a2)
 	move.l	#0,(gbi_PixelClockCount+16,a2)
 ;- Planar
@@ -542,8 +560,13 @@ InitCard:
 ; raster constants, RepeatClocks and FPGA timing consistent when adding profiles.
 	move.w	#RTG_WIDTH,(gbi_MaxHorResolution+2,a2)
 	move.w	#RTG_HEIGHT,(gbi_MaxVerResolution+2,a2)
+	IFD	RTG_LITE
+	move.w	#0,(gbi_MaxHorResolution+4,a2)
+	move.w	#0,(gbi_MaxVerResolution+4,a2)
+	ELSE
 	move.w	#RTG_WIDTH,(gbi_MaxHorResolution+4,a2)
 	move.w	#RTG_HEIGHT,(gbi_MaxVerResolution+4,a2)
+	ENDC
 	move.w	#0,(gbi_MaxHorResolution+6,a2)
 	move.w	#0,(gbi_MaxVerResolution+6,a2)
 	move.w	#0,(gbi_MaxHorResolution+8,a2)
@@ -576,8 +599,10 @@ InitCard:
 
 
 	ori.l	#(1<<3),gbi_Flags(a2)        ; BIF_CACHEMODECHANGE
+	IFND	RTG_LITE
 	move.l	gbi_MemoryBase(a2),gbi_MemorySpaceBase(a2)
 	move.l	gbi_MemorySize(a2),gbi_MemorySpaceSize(a2)
+	ENDC
 
 	moveq	#-1,d0
 .exit:
@@ -719,6 +744,17 @@ ProgramRowLength:
 ; All visible source dimensions are rounded down to 16 pixels. This lets the
 ; core omit low coordinate bits; nonaligned modes retain their full byte pitch.
 ModeRepeat:
+	IFD	RTG_LITE
+	moveq #0,d1
+	moveq #-1,d0
+	cmpi.w #RTG_WIDTH,gmi_Width(a1)
+	bne.s .lite_done
+	cmpi.w #RTG_HEIGHT,gmi_Height(a1)
+	bne.s .lite_done
+	moveq #0,d0
+.lite_done:
+	rts
+	ENDC
 	movem.l d2/d3,-(sp)
 	moveq #0,d0
 	moveq #0,d1
@@ -832,6 +868,9 @@ CalculateBytesPerRow:
 	; Offscreen bitmaps use their actual width, without expanding to a mode.
 	cmpi.l	#RGBFB_CLUT,d7
 	beq.s	.align
+	IFD	RTG_LITE
+	bra.s	.unsupported
+	ENDC
 	cmpi.l	#RGBFB_R5G6B5,d7
 	beq.s	.direct
 	cmpi.l	#RGBFB_R5G5B5,d7
@@ -1033,6 +1072,9 @@ GetPixelClock:
 	moveq #0,d1
 	cmp.l #RGBFB_CLUT,d7
 	beq.s .indexed
+	IFD	RTG_LITE
+	bra.s .invalid
+	ENDC
 	cmp.l #RGBFB_R5G6B5,d7
 	beq.s .direct
 	cmp.l #RGBFB_R5G5B5,d7
@@ -1124,6 +1166,9 @@ GetCompatibleFormats:
 	moveq	#0,d0
 	cmpi.l	#RGBFB_CLUT,d7
 	beq.s	.supported
+	IFD	RTG_LITE
+	bra.s	.done
+	ENDC
 	cmpi.l	#RGBFB_R5G6B5,d7
 	beq.s	.supported
 	cmpi.l	#RGBFB_R5G5B5,d7

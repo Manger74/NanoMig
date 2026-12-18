@@ -6,6 +6,7 @@
 #   gw_sh scripts/build_020_video.tcl vmodes       native video, video mode logic only
 #   gw_sh scripts/build_020_video.tcl test800x600  free running 800x600 test pattern
 #   gw_sh scripts/build_020_video.tcl rtg          RTG on 800x600 (driver minimig.card)
+#   gw_sh scripts/build_020_video.tcl rtglite      RTG lite: 800x600 8 bit only (driver minimig_lite.card)
 #   gw_sh scripts/build_020_video.tcl rtgled       rtg, leds show the rtg window accesses (bisect)
 #   gw_sh scripts/build_020_video.tcl rtgdbg       rtg, cpu register window disconnected (bisect)
 #
@@ -18,10 +19,11 @@ switch -- $variant {
     vmodes      { set defines {HDMI_VIDEO_MODES};                                                  set period "7"   ; set wave "{0 3}"   }
     test800x600 { set defines {HDMI_VIDEO_MODES HDMI_EXT_TEST_PATTERN RTG_TEST_800X600};           set period "5.0" ; set wave "{0 2.5}" }
     rtg         { set defines {HDMI_VIDEO_MODES ENABLE_RTG};                                       set period "5.0" ; set wave "{0 2.5}" }
+    rtglite     { set defines {HDMI_VIDEO_MODES ENABLE_RTG RTG_LITE};                              set period "5.0" ; set wave "{0 2.5}" }
     rtgled      { set defines {HDMI_VIDEO_MODES ENABLE_RTG RTG_DBG_LED};                           set period "5.0" ; set wave "{0 2.5}" }
     rtgdbg      { set defines {HDMI_VIDEO_MODES ENABLE_RTG RTG_DBG_NOBUS};                         set period "5.0" ; set wave "{0 2.5}" }
     default {
-        puts "Usage: gw_sh scripts/build_020_video.tcl <vmodes|test800x600|rtg|rtgled|rtgdbg>"
+        puts "Usage: gw_sh scripts/build_020_video.tcl <vmodes|test800x600|rtg|rtglite|rtgled|rtgdbg>"
         exit 1
     }
 }
@@ -44,9 +46,11 @@ set script [string map [list \
     "add_file tang/nano20k/nanomig_020.sdc" "add_file $sdc_name" \
     "nanomig_20" "nanomig_20_$variant"] $script]
 
-# the rtg scanout is an additional source file
+# the rtg scanout is an additional source file (the lite variant has its own)
 if {[lsearch -exact $defines "ENABLE_RTG"] >= 0} {
-    set script [string map [list "add_file nanomig.v" "add_file nanomig.v\nadd_file rtg/rtg_video.sv"] $script]
+    set rtg_src rtg/rtg_video.sv
+    if {[lsearch -exact $defines "RTG_LITE"] >= 0} { set rtg_src rtg/rtg_video_lite.sv }
+    set script [string map [list "add_file nanomig.v" "add_file nanomig.v\nadd_file $rtg_src"] $script]
 }
 
 set tmp "scripts/.build_020_$variant.tcl"
