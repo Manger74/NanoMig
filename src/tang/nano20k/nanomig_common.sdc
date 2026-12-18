@@ -30,3 +30,11 @@ set_false_path -from [get_cells {sysctrl/system_volume*}]
 // enables, so these are multi cycle paths on the 28MHz clock.
 set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS1/bl1/*}] -setup -end 4
 set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS1/bl1/*}] -hold -end 3
+
+// SPI clock from the companion (onboard BL616 or external, muxed in top.sv,
+// spi_io_clk is kept in synthesis for this). The mcu_spi module hands every
+// received byte to the 28MHz domain through a synchronizer, so this clock is
+// asynchronous to all PLL clocks. Without it the analyzer invents a 100MHz
+// clock on the mux output and cannot relate it to clk28.
+create_clock -name clk_spi -period 50 -waveform {0 25} [get_nets {spi_io_clk}] -add
+set_clock_groups -asynchronous -group [get_clocks {clk_spi}] -group [get_clocks {clk28 clk85 clk_mem}]

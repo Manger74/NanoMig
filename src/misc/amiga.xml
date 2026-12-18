@@ -43,12 +43,14 @@
 	<listentry label="68000" value="0"/>
 	<listentry label="68010" value="1"/>
 	<listentry label="68020" value="2"/>
+	<listentry label="68EC030" value="3"/>
       </list>
       <!--END-->
       <!--IS TG68K_MENU_NO_010 -->
       <list label="CPU:" id="T" default="1" action="reset">
 	<listentry label="68000" value="0"/>
 	<listentry label="68020" value="1"/>
+	<listentry label="68EC030" value="3"/>
       </list>
       <!--END-->
       <list label="Chipset:" id="C" default="2" action="reset">
