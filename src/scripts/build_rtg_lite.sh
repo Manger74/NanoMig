@@ -8,6 +8,7 @@
 #   GOWIN Gowin-IDE              (Standard: ~/gowin)
 #   SRC   Quelle des Branches    (Standard: github.com/Manger74/NanoMig)
 #   VASM, NDK_INC, P96_INC       wie fuer src/rtg/amiga/build_card.sh
+#   SKIP_CARD=1                  nur den Core bauen (ohne vasm/NDK/P96-Includes)
 #
 # Dein Checkout bleibt unberuehrt: gebaut wird in einem eigenen git-worktree
 # (.wt_rtg_lite im Repo, in .git/info/exclude eingetragen).
@@ -18,9 +19,11 @@ GOWIN=${GOWIN:-$HOME/gowin}
 WT=$REPO/.wt_rtg_lite
 SRC=${SRC:-https://github.com/Manger74/NanoMig.git}
 
-: "${NDK_INC:?NDK_INC setzen (NDK-Assembler-Includes, mit / am Ende)}"
-: "${P96_INC:?P96_INC setzen (Picasso96Develop)}"
-command -v "${VASM:-vasmm68k_mot}" >/dev/null || { echo "vasmm68k_mot nicht gefunden (PATH oder VASM)"; exit 1; }
+if [ -z "$SKIP_CARD" ]; then
+  : "${NDK_INC:?NDK_INC setzen (NDK-Assembler-Includes, mit / am Ende) oder SKIP_CARD=1}"
+  : "${P96_INC:?P96_INC setzen (Picasso96Develop) oder SKIP_CARD=1}"
+  command -v "${VASM:-vasmm68k_mot}" >/dev/null || { echo "vasmm68k_mot nicht gefunden (PATH oder VASM) oder SKIP_CARD=1"; exit 1; }
+fi
 
 # --- Quellstand: Branch RTG_LITE in eigenem worktree ---
 cd "$REPO"
@@ -36,7 +39,7 @@ REV=$(git -C "$WT" rev-parse --short HEAD)
 echo "== Stand $REV"
 
 # --- Treiber zuerst (schnell, zeigt Assemblerfehler sofort) ---
-bash "$WT/src/rtg/amiga/build_card.sh"
+[ -z "$SKIP_CARD" ] && bash "$WT/src/rtg/amiga/build_card.sh"
 
 # --- Core ---
 export PATH=$PATH:$GOWIN/IDE/bin QT_QPA_PLATFORM=minimal
@@ -49,7 +52,7 @@ gw_sh scripts/build_020_video.tcl rtglite 2>&1 | tee build_rtglite.log
 # --- gemeinsamer Ordner ---
 mkdir -p "$OUT"
 cp "$FS"                                 "$OUT/nanomig_20_rtglite.fs"
-cp rtg/amiga/minimig_lite.card           "$OUT/minimig.card"
+if [ -z "$SKIP_CARD" ]; then cp rtg/amiga/minimig_lite.card "$OUT/minimig.card"; else echo "Treiber nicht gebaut (SKIP_CARD)"; fi
 cp rtg/amiga/minimig.card.asm            "$OUT/minimig_lite.card.asm"
 cp build_rtglite.log                     "$OUT/"
 for r in impl/pnr/nanomig_20_rtglite.rpt.txt impl/pnr/nanomig_20_rtglite.tr.html impl/pnr/nanomig_20_rtglite_tr_content.html; do
