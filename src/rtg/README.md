@@ -31,7 +31,8 @@ formats). Same registers; `$104/$106/$114/$118-$120` are ignored. The line buffe
 needs one block RAM instead of two (yosys estimate: 175 instead of 318 LUTs,
 120 instead of 160 ALUs, 223 instead of 364 FFs, 2 instead of 3 BSRAMs).
 
-Driver: `amiga/minimig_lite.card` (built by `build_card.sh` with `RTG_LITE`),
+Driver: `amiga/cards/minimig_lite.card` (built by `build_card.sh` with `RTG_LITE`,
+which writes both cards to `amiga/cards/`),
 copied to `LIBS:Picasso96/minimig.card`. It offers only CLUT and only the
 800x600 mode, and takes 512 KB video memory (one screen is 480000 bytes). The
 tooltype `VIDEOMEMORY=1..7` still selects 1..7 MB; remove it or set
