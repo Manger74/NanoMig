@@ -1,9 +1,9 @@
-# RTG for the NanoMig 020 build (work in progress)
+# RTG for the NanoMig AGA/020 build on the Tang Nano 20K (work in progress)
 
 Picasso96 style graphics for the AGA build. The picture lives in fast RAM and is
 scanned out through an additional read port of the SDRAM controller
 (`../misc/sdram.sv`, `ENABLE_RTG`). While RTG is enabled the HDMI output runs
-800x600@60, otherwise the native Amiga video is shown. No OSD over RTG yet.
+800x600@60, otherwise the native Amiga video is shown.
 
 Supported pictures: 8 bit palette, 16 bit RGB565 and RGB555, repeated up to 4x
 horizontally and 3x vertically (400x300 is shown doubled), placed by a viewport
@@ -14,17 +14,24 @@ Build (from `src/`, Gowin IDE installed in `$HOME/gowin`):
 
     export PATH=$PATH:$HOME/gowin/IDE/bin
     export QT_QPA_PLATFORM=minimal
-    gw_sh scripts/build_020_video.tcl rtg
+    gw_sh scripts/build.tcl nano20k aga rtg
 
-Other variants: `vmodes` (video mode logic only, native video), `test800x600`
-(test pattern), `rtgled` and `rtgdbg` (bring-up variants, see the
-header of `scripts/build_020_video.tcl`).
+The options `rtg` and `rtglite` of `scripts/build.tcl` (Tang Nano 20K, only
+together with `aga`) add `HDMI_VIDEO_MODES`, `ENABLE_RTG` (and `RTG_LITE`), the
+scanout source and a tmds clock constraint for 199.5 MHz
+(`tang/nano20k/nanomig_hdmi_rtg.sdc`). To make room the RTG builds use the
+single click drive sounds instead of `HQ_DRIVE_SOUNDS`. The bitstream is
+`impl/pnr/nanomig_tang_nano20k_aga_rtg.fs` (`..._rtglite.fs`).
 
-`sim/run_vmode.sh` checks the sync generator, `sim/run_rtg.sh` the RTG chain.
+The 800x600 raster is the `ext_mode` of `hdmi/hdmi.sv`: while it is selected
+the HDMI output runs free and does not sync to the Amiga raster. The OSD is drawn
+over the RTG picture as well (6 bit per colour where the OSD is visible).
+
+`sim/run_vmode.sh` checks the 800x600 sync generator, `sim/run_rtg.sh` the RTG chain.
 
 ## Lite variant (`rtglite`)
 
-`gw_sh scripts/build_020_video.tcl rtglite` builds the core with
+`gw_sh scripts/build.tcl nano20k aga rtglite` builds the core with
 `rtg_video_lite.sv` instead of `rtg_video.sv`: 8 bit palette only, the picture
 always fills the whole 800x600 display (no repeat, no viewport, no 16 bit
 formats). Same registers; `$104/$106/$114/$118-$120` are ignored. The line buffer

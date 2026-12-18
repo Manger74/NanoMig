@@ -1,23 +1,28 @@
-// Checks the sync generator of hdmi.sv for video mode 2'b10 (build-time raster).
+// Checks the sync generator of hdmi.sv in the extended mode (ext_mode = 1, 800x600@60).
 // DVI output (no data islands): Verilator cannot elaborate the audio clock packet.
 // Measures one frame: line length, active area, hsync position/width/polarity,
 // vsync start line/width/polarity. Run with run_vmode.sh.
 module tb_vmode;
   logic clk = 0, clk5 = 0;
   always #5 clk = ~clk;
-  logic [15:0] aw [1:0];
+  logic [15:0] aw [0:1];
   assign aw[0] = 16'd0; assign aw[1] = 16'd0;
   logic [2:0] tmds; logic tmds_clock;
 
-  hdmi #(.DVI_OUTPUT(1)) dut (
-    .clk_pixel_x5(clk5), .clk_pixel(clk), .clk_audio(1'b0),
-    .video_mode(2'b10), .pal_mode(1'b1), .screen(2'd0), .short_frame(1'b0), .interlace(1'b0),
-    .reset(1'b0), .rgb(24'h0), .audio_sample_word(aw), .tmds(tmds), .tmds_clock(tmds_clock));
+  logic reset = 1'b1;
+  hdmi #(.DVI_OUTPUT(1), .AUDIO_BIT_WIDTH(16)) dut (
+    .clk_pixel_x5(clk5), .clk_pixel(clk), .clk_audio(1'b0), .reset(reset),
+    .osd_pixel_request(), .osd_frame_request(),
+    .pal_mode(1'b1), .ext_mode(1'b1), .native_timing(32'd0), .long_frame(1'b0), .interlace(1'b0),
+    .screen_mode(2'd0), .offset_x(8'd0), .offset_y(7'd0), .vsync_in(1'b1), .hsync_in(1'b1),
+    .rgb(24'h0), .audio_sample_word(aw), .tmds(tmds), .tmds_clock(tmds_clock));
 
   // inactive level of the syncs is the level at cx=0, cy=0
   int x, y, hs_first, hs_len, vs_first, vs_lines, act_w, act_h;
   logic hs_idle, vs_idle;
   initial begin
+    // the 800x600 raster is loaded while reset is held
+    repeat (4) @(posedge clk); reset = 1'b0;
     // wait for the start of a frame
     @(posedge clk); while (!(dut.cx == 0 && dut.cy == 0)) @(posedge clk);
     hs_idle = dut.hsync; vs_idle = dut.vsync;

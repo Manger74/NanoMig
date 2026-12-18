@@ -44,24 +44,25 @@ echo "== Stand $REV"
 # --- Core ---
 export PATH=$PATH:$GOWIN/IDE/bin QT_QPA_PLATFORM=minimal
 cd "$WT/src"
-FS=impl/pnr/nanomig_20_rtglite.fs
+NAME=nanomig_tang_nano20k_aga_rtglite
+FS=impl/pnr/$NAME.fs
 rm -f "$FS"                                  # kein alter Bitstream, falls der Build scheitert
-gw_sh scripts/build_020_video.tcl rtglite 2>&1 | tee build_rtglite.log
+gw_sh scripts/build.tcl nano20k aga rtglite 2>&1 | tee build_rtglite.log
 [ -f "$FS" ] || { echo "Bitstream fehlt: $WT/src/$FS"; exit 1; }
 
 # --- gemeinsamer Ordner ---
 mkdir -p "$OUT"
-cp "$FS"                                 "$OUT/nanomig_20_rtglite.fs"
+cp "$FS"                                 "$OUT/$NAME.fs"
 if [ -z "$SKIP_CARD" ]; then cp rtg/amiga/cards/minimig_lite.card "$OUT/minimig.card"; else echo "Treiber nicht gebaut (SKIP_CARD)"; fi
 cp rtg/amiga/minimig.card.asm            "$OUT/minimig_lite.card.asm"
 cp build_rtglite.log                     "$OUT/"
-for r in impl/pnr/nanomig_20_rtglite.rpt.txt impl/pnr/nanomig_20_rtglite.tr.html impl/pnr/nanomig_20_rtglite_tr_content.html; do
+for r in impl/pnr/$NAME.rpt.txt impl/pnr/$NAME.tr.html impl/pnr/${NAME}_tr_content.html; do
   [ -f "$r" ] && cp "$r" "$OUT/"
 done
 cat > "$OUT/LIESMICH.txt" <<EOF
 NanoMig RTG_LITE (Branch RTG_LITE, Stand $REV)
 
-nanomig_20_rtglite.fs  Core: RTG nur 800x600 in 8 Bit (CLUT)
+$NAME.fs  Core: AGA/020 + RTG nur 800x600 in 8 Bit (CLUT)
 minimig.card           P96-Treiber (minimig_lite.card) -> LIBS:Picasso96/minimig.card
 
 - VRAM: 512 KB. Tooltype VIDEOMEMORY im Monitor-Icon entfernen oder auf 0 setzen
@@ -71,6 +72,6 @@ minimig.card           P96-Treiber (minimig_lite.card) -> LIBS:Picasso96/minimig
 EOF
 
 echo
-grep -E "Logic|Register|BSRAM|CLS" impl/pnr/nanomig_20_rtglite.rpt.txt 2>/dev/null | head -8 || true
+grep -E "Logic|Register|BSRAM|CLS" impl/pnr/$NAME.rpt.txt 2>/dev/null | head -8 || true
 echo "== fertig: $OUT"
 ls -l "$OUT"
