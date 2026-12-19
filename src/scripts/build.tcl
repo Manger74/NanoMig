@@ -11,6 +11,7 @@ if {$argc == 0} {
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
     puts "                        rtg        - aga + Picasso96 RTG on 800x600 (driver minimig.card)"
     puts "                        rtglite    - aga + RTG lite, 800x600 8 bit only (driver minimig_lite.card)"
+    puts "                        nanoport   - nanoport network card, SANA-II nanoport.device (doc/NANOPORT.md)"
     puts "               tp25k:   aga        - build aga variant"
     puts "               gw5a_25: aga        - build aga variant"
     puts "               all:     nosyn      - generate files only, don't run synthesis"
@@ -344,6 +345,19 @@ if {$dev eq "nano20k"} {
 	# to make room the rtg builds have no virtual AT modem (and no drive sounds, see below)
 	set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
 	if {$rtg eq "rtglite"} { lappend defines "RTG_LITE" }
+    }
+
+    # nanoport network card (Zorro II I/O card, data via the FPGA Companion)
+    if {[lsearch -exact $options "nanoport"] >= 0} {
+	set options [lsearch -inline -all -not -exact $options "nanoport"]
+	if {[lsearch -exact $defines "ENABLE_TG68K"] < 0} {
+	    puts "ERROR option nanoport needs option aga (the card sits on the TG68K fast path)"
+	    exit 1
+	}
+	puts "Building nanoport variant"
+	append board "_nanoport"
+	lappend defines "ENABLE_NANOPORT"
+	lappend sdc tang/nano20k/nanomig_nanoport.sdc
     }
 	
     # LCD option
@@ -1075,6 +1089,11 @@ if {[lsearch -exact $defines "ENABLE_RTG"] >= 0} {
     } else {
 	add_file_v rtg/rtg_video.sv
     }
+}
+
+# nanoport network card
+if {[lsearch -exact $defines "ENABLE_NANOPORT"] >= 0} {
+    add_file_v misc/nanoport.v
 }
 
 # companion related files
