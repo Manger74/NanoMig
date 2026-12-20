@@ -253,7 +253,13 @@ wire      np_ready = 1'b0;
 wire [15:0] np_dout = 16'h0000;
 `endif
 
-wire [15:0] cpu_din = sel_nport ? np_dout : ramsel ? ramdat :
+// The nanoport data is selected with its registered ack instead of the
+// address decode: sel_nport compares 16 address bits straight from the
+// TG68K, and that compare in front of the cpu_din mux sits on a cpu to cpu
+// path that the CPU_SLOW14 multicycle constraint hides from the timing
+// report. With turbo or fast ram (cache hits) that path is really single
+// cycle and the core did not boot. np_dout is valid whenever np_ready is.
+wire [15:0] cpu_din = np_ready ? np_dout : ramsel ? ramdat :
 `ifdef FASTCHIP_DEPRECATED
 	    fastchip_selack ? fastchip_dout :
 `endif
