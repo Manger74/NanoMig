@@ -365,6 +365,8 @@ if {$dev eq "nano20k"} {
 	# Companion (SPI target 5), see doc/NANOPORT.md
 	if {[lsearch -exact $defines "ENABLE_TG68K"] >= 0} {
 	    lappend defines "ENABLE_NANOPORT"
+	    # no AT modem next to the network card, leaves room in the FPGA
+	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
 	}
     }
 
