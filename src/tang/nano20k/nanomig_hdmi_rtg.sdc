@@ -17,3 +17,10 @@ set_false_path -from [get_regs {*packet_picker/audio_sample_word_transfer*}] -to
 // TMDS output of the first pixel clocks after reset is irrelevant, so the
 // release does not need to meet a single TMDS edge.
 set_false_path -from [get_regs {hdmi_reset_sync*}] -to [get_clocks {clk_hdmi}]
+
+// audio_reg (top.sv) is updated with aclk_tick, one pixel clock after the
+// clk_audio edge, and then stays stable for half an audio period (~10us)
+// before the hdmi module samples it with the next clk_audio edge. The
+// single cycle setup/hold check between the pixel clock and the derived
+// audio clock does not apply.
+set_false_path -from [get_regs {audio_reg*}] -to [get_regs {*packet_picker/audio_sample_word_transfer*}]
