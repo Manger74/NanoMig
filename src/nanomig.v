@@ -21,11 +21,15 @@ module nanomig (
    output	 fdd_step_n,
 
    // video
-   output	 hs, // horizontal sync
-   output	 vs, // vertical sync
+   output	 hs,		 // horizontal sync
+   output	 vs,		 // vertical sync
    output [3:0]	 r,
    output [3:0]	 g,
    output [3:0]	 b,
+   output wire   display_pal,
+   output wire [31:0] native_timing,
+   output wire   long_frame,
+   output wire   interlace,
 
    input [7:0]	 memory_config,
    input [2:0]	 fastram_config,
@@ -33,17 +37,19 @@ module nanomig (
    input [5:0]	 chipset_config,
    input [3:0]	 floppy_config,
    input [3:0]	 video_config,
-   input [2:0]  turbo_config,
-`ifndef DISABLE_IDE
+`ifdef ENABLE_TURBO
+   input [2:0]	 turbo_config,
+`endif
+`ifdef ENABLE_IDE
    input [5:0]	 ide_config,
    output	 hdd_led,
 `endif
 		
-   output [14:0] audio_left, // left DAC data
-   output [14:0] audio_right, // right DAC data
+   output [14:0] audio_left,	 // left DAC data
+   output [14:0] audio_right,	 // right DAC data
 
    // mouse and keyboard
-   input [2:0]	 mouse_buttons, // mouse buttons
+   input [2:0]	 mouse_buttons,	 // mouse buttons
    input	 kbd_mouse_level,
    input [1:0]	 kbd_mouse_type,
    input [7:0]	 kbd_mouse_data,
@@ -51,7 +57,7 @@ module nanomig (
    input [7:0]	 joystick1,
 
    // explicit ACK after consuming keyboard event
-   output       keyboard_ack,
+   output	 keyboard_ack,
 
    // UART/RS232 for e.g. DiagROM or MIDI
    output	 uart_tx,
@@ -61,10 +67,10 @@ module nanomig (
    // serial port as byte stream to/from the MCU (virtual AT modem of the
    // FPGA Companion). Replaces the uart_rx pin.
    output [31:0] serial_status,
-   output [7:0]  serial_tx_available,
+   output [7:0]	 serial_tx_available,
    input	 serial_tx_strobe,
-   output [7:0]  serial_tx_data,
-   output [7:0]  serial_rx_available,
+   output [7:0]	 serial_tx_data,
+   output [7:0]	 serial_rx_available,
    input	 serial_rx_strobe,
    input [7:0]	 serial_rx_data,
 `endif
@@ -89,17 +95,17 @@ module nanomig (
    output [7:0]	 sdc_byte_out_data,
 		
    // (s)ram interface
-   output [15:0] ram_data, // sram data bus
-   input [15:0]	 ramdata_in, // sram data bus in
-   input [47:0]	 chip48, // big chip read
-   output	 refresh, // ram refresh cycle
-   output [23:1] ram_address, // sram address bus
-   output	 _ram_bhe, // sram upper byte select
-   output	 _ram_ble, // sram lower byte select
-   output	 _ram_we, // sram write enable
-   output	 _ram_oe, // sram output enable
+   output [15:0] ram_data,	 // sram data bus
+   input [15:0]	 ramdata_in,	 // sram data bus in
+   input [47:0]	 chip48,	 // big chip read
+   output	 refresh,	 // ram refresh cycle
+   output [23:1] ram_address,	 // sram address bus
+   output	 _ram_bhe,	 // sram upper byte select
+   output	 _ram_ble,	 // sram lower byte select
+   output	 _ram_we,	 // sram write enable
+   output	 _ram_oe,	 // sram output enable
 
-   output 	 fastram_sel,
+   output	 fastram_sel,
    output [23:1] fastram_addr,
    output	 fastram_lds,
    output	 fastram_uds,
@@ -248,6 +254,10 @@ wire [1:0] slowram_config = (fastram_config[1:0] != 2'b11 ? slowram_req : 2'b00)
 wire [1:0] slowram_config = memory_config[3:2];
 `endif
 
+`ifndef ENABLE_TURBO
+wire [2:0] turbo_config = 3'b000;
+`endif   
+   
 // cache bits: data, kick, chip
 wire [2:0] turbocfg = turbo_config & { 1'b1, 1'b1, ~ovl };  // turbo data, turbo kick, turbo chip when no overlay
 
@@ -326,17 +336,6 @@ cpu_wrapper cpu_wrapper
 	.chip_rw      (chip_rw         ),
 	.chip_dtack   (chip_dtack      ),
 	.chip_ipl     (chip_ipl        ),
-
-`ifdef FASTCHIP_DEPRECATED
-	.fastchip_dout   (  ),
-	.fastchip_sel    (  ),
-	.fastchip_lds    (  ),
-	.fastchip_uds    (  ),
-	.fastchip_rnw    (  ),
-	.fastchip_selack (  ),
-	.fastchip_ready  ( 1'b0 ),
-	.fastchip_lw     (  ),
-`endif
 
 	.cpucfg       (cpucfg          ),
 	.turbocfg     (turbocfg        ),
@@ -617,11 +616,16 @@ assign ram_dout     = fastram_dout;
 
 wire [7:0] sdc_byte_out_data_fdc;   
 wire [31:0] sdc_sector_fdc;  // from inside minimig/floppy
+wire [3:0]  sdc_rd_fdc;      // floppy requests, see the sd card arbiter below
+wire [3:0]  sdc_wr_fdc;
+wire        sdc_busy_fdc;    // sd card status as seen by the floppy
+wire        sdc_done_fdc;
+wire        sdc_byte_in_strobe_fdc;
 
 // ==============================================================================
 // ===================================== IDE ====================================
 // ==============================================================================
-`ifndef DISABLE_IDE
+`ifdef ENABLE_IDE
    
 // In a real minimig much of the IDE specific stuff is done on the
 // microcontroller side. The concept of NanoMig (and MiSTeryNano)
@@ -679,7 +683,7 @@ reg [7:0]  ide_spb;
 reg [15:0] ide_cylinder;
 reg [7:0]  ide_sector;
 reg [3:0]  ide_head;   
-reg [7:0]  ide_sector_cnt;
+reg [8:0]  ide_sector_cnt;   // 9 bits: a count of 0 in the task file means 256
 reg [7:0]  ide_io_size;   
    
 reg	   ide_io_done;
@@ -694,10 +698,42 @@ reg [31:0] ide_sdc_sector;
    
 reg [1:0] ide_reported;   
    
-assign sdc_sector = (ide_sdc_rd||ide_sdc_wr)?ide_sdc_sector:sdc_sector_fdc;      
-assign sdc_rd[7:4] = { 2'b00, ide_sdc_rd }; 
-assign sdc_wr[7:4] = { 2'b00, ide_sdc_wr }; 
-   
+// The sd card is shared by the floppy and the IDE and has one owner at a
+// time: only the owner's request, sector, busy, done and data strobes pass.
+// The other requester sees an idle card and keeps its request pending.
+localparam SD_NONE = 2'd0, SD_FDC = 2'd1, SD_IDE = 2'd2;
+reg [1:0] sd_owner = SD_NONE;
+wire      sd_fdc = sd_owner == SD_FDC;
+wire      sd_ide = sd_owner == SD_IDE;
+wire      sd_fdc_req = |{ sdc_rd_fdc, sdc_wr_fdc };
+wire      sd_ide_req = |{ ide_sdc_rd, ide_sdc_wr };
+
+always @(posedge clk_sys) begin
+   if(sd_owner == SD_NONE) begin
+      if(!sdc_busy) begin
+         if(sd_fdc_req)      sd_owner <= SD_FDC;
+         else if(sd_ide_req) sd_owner <= SD_IDE;
+      end
+   end else
+      // A requester holds its request until the card is busy for it and
+      // starts a new one only after the card is idle again. The owner is
+      // released when the card is idle and the owner has no request: after
+      // its request has been served, or when it withdrew a request the card
+      // had not taken yet (an Amiga reset clears the floppy's request).
+      if(!sdc_busy && !(sd_fdc ? sd_fdc_req : sd_ide_req))
+         sd_owner <= SD_NONE;
+end
+
+assign sdc_sector  = sd_ide ? ide_sdc_sector : sdc_sector_fdc;
+assign sdc_rd      = { 2'b00, sd_ide ? ide_sdc_rd : 2'b00, sd_fdc ? sdc_rd_fdc : 4'b0000 };
+assign sdc_wr      = { 2'b00, sd_ide ? ide_sdc_wr : 2'b00, sd_fdc ? sdc_wr_fdc : 4'b0000 };
+assign sdc_busy_fdc           = sd_fdc && sdc_busy;
+assign sdc_done_fdc           = sd_fdc && sdc_done;
+assign sdc_byte_in_strobe_fdc = sd_fdc && sdc_byte_in_strobe;
+wire   sdc_busy_ide           = sd_ide && sdc_busy;
+wire   sdc_done_ide           = sd_ide && sdc_done;
+wire   sdc_byte_in_strobe_ide = sd_ide && sdc_byte_in_strobe;
+
 localparam DRIVES = 2;
    
 // default drive parameters. Should be taken from RDB sector 0   
@@ -741,7 +777,7 @@ always @(posedge clk_sys) begin
 
       // check if drive is in state IDE_DRV_STATE_MNT and no sd read is in progress.
       // Request block rdb_blk, one drive at a time as sector and rd are shared.
-      if(!ide_sdc_rd && !sdc_busy) begin
+      if(!ide_sdc_rd && !sdc_busy_ide) begin
          if(ide_drv_state[drv] == IDE_DRV_STATE_MNT &&
             (drv == 0 || ide_drv_state[0] != IDE_DRV_STATE_MNT)) begin
             ide_sdc_sector <= { 28'd0, rdb_blk[drv] };
@@ -753,7 +789,7 @@ always @(posedge clk_sys) begin
       if(ide_drv_state[drv] == IDE_DRV_STATE_NONE) rdb_blk[drv] <= 4'd0;
 
       // check if amiga wants to read a sector
-      if(!sdc_busy && !ide_sdc_rd && ide_exec == IDE_EXEC_READ_SECTOR ) begin
+      if(!sdc_busy_ide && !ide_sdc_rd && ide_exec == IDE_EXEC_READ_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
          ide_sdc_sector <= (ide_cylinder * heads[ide_drv] + ide_head) * sectors[ide_drv] +
                      ide_sector - 1;
@@ -769,7 +805,7 @@ always @(posedge clk_sys) begin
       end
 
       // check if amiga wants to write
-      if (!sdc_busy && !ide_sdc_wr && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
+      if (!sdc_busy_ide && !ide_sdc_wr && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
          ide_sdc_sector <= (ide_cylinder * heads[ide_drv] + ide_head) * sectors[ide_drv] +
                      ide_sector - 1;
@@ -783,7 +819,7 @@ always @(posedge clk_sys) begin
       end
 
       // sd card has accepted read request
-      if ( ide_sdc_rd && sdc_busy ) begin
+      if ( ide_sdc_rd && sdc_busy_ide ) begin
          ide_sdc_rd <= 2'b00;
 
          // parse rdb unless the amiga has requested this sector
@@ -795,7 +831,7 @@ always @(posedge clk_sys) begin
       end
 
       // sd card has accepted write request
-      if ( ide_sdc_wr && sdc_busy ) begin
+      if ( ide_sdc_wr && sdc_busy_ide ) begin
          ide_sdc_wr <= 2'b00;
 
       // ...
@@ -803,7 +839,7 @@ always @(posedge clk_sys) begin
 
       // parsing the rdb in one of the first 16 blocks of the harddisk image
       // gives the cylinders, heads and sectors to be used
-      if ( (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) && sdc_byte_in_strobe ) begin
+      if ( (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) && sdc_byte_in_strobe_ide ) begin
          // no 'RDSK' header in this block: try the next block or give up
          // if rdb_blk has wrapped to 0, i.e. block 15 was the last one
          if ( sdc_byte_addr[8:2] == 7'd0 && sdc_byte_in_data != rdsk_chr )
@@ -844,6 +880,8 @@ end
 // 100 - new command
 // 101 - data send/recv
 wire [5:0] ide_request;
+wire       ide_reset_ack = !reset && (ide_request[2:0] == 3'b110) &&
+                           (ide_exec == IDE_EXEC_IDLE) && !ide_busy;
 
 // IDE management signals   
 wire [15:0] ide_writedata;   
@@ -871,7 +909,7 @@ always @(posedge clk_sys, posedge reset) begin
       ide_io_size    <= 8'd1;
    end else begin // if (reset)
       
-      if(!ide_busy) begin      
+      if(!ide_busy && !ide_reset_ack) begin
 	   // check if the presence of drives has changed ...
 	   if(ide_reported != ide_present) begin
 
@@ -904,8 +942,8 @@ always @(posedge clk_sys, posedge reset) begin
 	   if(ide_request[2:0] == 3'b101) begin
 	      // check if it's a read or write in progress
 
-	      if ( ide_cmd == 8'hc4 ) begin
-		 // read multiple command: jump right to next read
+	      if ( ide_cmd == 8'hc4 || ide_cmd[7:4] == 4'h2 ) begin
+		 // read multiple or read sectors: jump right to next read
 		 ide_exec <= IDE_EXEC_READ_SECTOR;
 		 ide_exec_cnt <= 9'd0;
 
@@ -947,7 +985,7 @@ always @(posedge clk_sys, posedge reset) begin
 
 	IDE_EXEC_SEND_PAYLOAD: begin
 	   // transmit 256 words of payload
-	   if ( sdc_byte_in_strobe && sdc_byte_addr == 9'd511 ) begin
+	   if ( sdc_byte_in_strobe_ide && sdc_byte_addr == 9'd511 ) begin
 	      // decrease sector counter and increase sector number.
 	      ide_sector_cnt <= ide_sector_cnt - 8'd1;
 
@@ -1000,14 +1038,14 @@ always @(posedge clk_sys, posedge reset) begin
 	
 	IDE_EXEC_READ_SECTOR: begin
 	   // sd card has accepted request
-	   if ( ide_sdc_rd && sdc_busy ) begin
+	   if ( ide_sdc_rd && sdc_busy_ide ) begin
 	      ide_exec <= IDE_EXEC_SEND_PAYLOAD;
 	   end
 	end
 
 	IDE_EXEC_WRITE_SECTOR: begin
 	   // sd card has accepted request
-	   if ( ide_sdc_wr && sdc_busy ) begin
+	   if ( ide_sdc_wr && sdc_busy_ide ) begin
 	      ide_exec <= IDE_EXEC_RECV_PAYLOAD;
 	      ide_exec_cnt <= 9'd0;
 	   end
@@ -1015,7 +1053,7 @@ always @(posedge clk_sys, posedge reset) begin
 
 	IDE_EXEC_RECV_PAYLOAD: begin
 	   // acknowwledge by IRQ once sd card has received the full sector
-	   if ( sdc_done ) begin
+	   if ( sdc_done_ide ) begin
 
 	      // decrease sector counter and increase sector number.
 	      ide_sector_cnt <= ide_sector_cnt - 8'd1;
@@ -1084,7 +1122,11 @@ always @(posedge clk_sys, posedge reset) begin
 		   ide_io_fast  <= ide_readdata[1];
 		   ide_io_done  <= ide_readdata[0];
 		end
-		1: { ide_sector, ide_sector_cnt } <= ide_readdata;
+		1: begin
+		   ide_sector     <= ide_readdata[15:8];
+		   // ATA: a sector count of 0 means 256 sectors
+		   ide_sector_cnt <= { ide_readdata[7:0] == 8'd0, ide_readdata[7:0] };
+		end
 		2: ide_cylinder <= ide_readdata;
 		// unused 3: { ide_sector[15:8], ide_sector_cnt[15:8] } <= ide_readdata;
 		// unused 4: ide_cylinder[31:16] <= ide_readdata;
@@ -1301,7 +1343,9 @@ wire [15:0] ide_identify_data =
 	    //word 103 LBA-48
 	    16'h0000;
       
-wire [4:0] ide_address = { 1'b0,                                // only support ide0
+// A write to management register 5 clears the reset request and sets status.
+wire [4:0] ide_address = ide_reset_ack ? 5'd5 :
+                         { 1'b0,                                // only support ide0
 	   (ide_exec == IDE_EXEC_SET_CONFIG)?4'd6:              // config is management register 6
 	   (ide_exec == IDE_EXEC_SET_REGS)?ide_exec_cnt[4:1]:   // write registers via mgmt registers 0 .. 5
 	   (ide_exec == IDE_EXEC_GET_REGS)?ide_exec_cnt[4:1]:   // read -"-
@@ -1315,7 +1359,7 @@ wire [4:0] ide_address = { 1'b0,                                // only support 
 // data for "set register"
 wire [15:0] ide_set_register_data =
      (ide_exec_cnt[4:1] == 4'd0)?{ide_error, ide_io_size}:             // error, io size
-     (ide_exec_cnt[4:1] == 4'd1)?{ide_sector, ide_sector_cnt}:         // sector, sector_count
+     (ide_exec_cnt[4:1] == 4'd1)?{ide_sector, ide_sector_cnt[7:0]}:    // sector, sector_count
      (ide_exec_cnt[4:1] == 4'd2)?ide_cylinder:                         // cylinder
      (ide_exec_cnt[4:1] == 4'd3)?16'h0000:                             // sector hi, sector_count hi
      (ide_exec_cnt[4:1] == 4'd4)?16'h0000:                             // cylinder high
@@ -1325,7 +1369,7 @@ wire [15:0] ide_set_register_data =
 // assemble words from bytes
 reg [7:0] sdc_even_byte;   
 always @(posedge clk_sys)
-  if ( sdc_byte_in_strobe && !sdc_byte_addr[0] )
+  if ( sdc_byte_in_strobe_ide && !sdc_byte_addr[0] )
     sdc_even_byte <= sdc_byte_in_data;
 
 // wire [15:0] ide_payload_data = ide_drv?{ sdc_byte_in_data, sdc_even_byte }:16'h0000;  
@@ -1338,6 +1382,7 @@ wire [15:0] ide_config_data = { 8'h00,
 	    
 // multiplex data to be written to the ide management interface   
 assign ide_writedata =
+      ide_reset_ack ? ((|ide_present) ? 16'h40A0 : 16'h00A0) :
       (ide_exec == IDE_EXEC_SEND_IDENTIFY)?ide_identify_data:
       (ide_exec == IDE_EXEC_READ_SECTOR)?ide_payload_data:
       (ide_exec == IDE_EXEC_SEND_PAYLOAD)?ide_payload_data:
@@ -1357,13 +1402,9 @@ assign ide_writedata =
 wire ide_read = !ide_exec_cnt[0] &&
      (ide_exec == IDE_EXEC_GET_REGS); 
 
-// signal to toggle between ide and fdc
-reg ide_active = 0;
-always @(posedge clk_sys) begin
-   if( |{sdc_rd[5:4],sdc_wr[5:4]} ) ide_active <= 1'b1;
-   if( |{sdc_rd[3:0],sdc_wr[3:0]} ) ide_active <= 1'b0;
-end   
-   
+// write data comes from the IDE while it owns the sd card
+wire ide_active = sd_ide;
+
 // IDE payload is being received in 16 bit words from but is being sent
 // as bytes to the SD card
 reg [7:0] ide_readdataD;
@@ -1392,26 +1433,31 @@ always @(posedge clk_sys) begin
 //     ide_readdataD <= ide_readdata;
 end
 
-wire ide_write = (!ide_exec_cnt[0] && (
+wire ide_write = ide_reset_ack || (!ide_exec_cnt[0] && (
      (ide_exec == IDE_EXEC_SET_CONFIG) || 
      (ide_exec == IDE_EXEC_SET_REGS) || 
      (ide_exec == IDE_EXEC_SEND_IDENTIFY))
 
-     // the address toggles one time _after_ all payload has received
-     // this is happening in the write sector state before the next setcor is being read
-     ||((ide_exec == IDE_EXEC_WRITE_SECTOR) && sdc_addr_toggle)
-     ||((ide_exec == IDE_EXEC_RECV_PAYLOAD) && sdc_addr_toggle)
+     // the sd card takes the next word of a sector it writes each time its
+     // byte address becomes odd. That address also runs for the MCU's own
+     // card accesses (e.g. FTP, image handling): words are only taken while
+     // the card is busy for the IDE, or they would be lost for the sector.
+     ||((ide_exec == IDE_EXEC_WRITE_SECTOR) && sdc_addr_toggle && sdc_busy_ide)
+     ||((ide_exec == IDE_EXEC_RECV_PAYLOAD) && sdc_addr_toggle && sdc_busy_ide)
 
      // forward the word every second byte received from the sd card
-     ||((ide_exec == IDE_EXEC_SEND_PAYLOAD) && sdc_byte_in_strobe && sdc_byte_addr[0]));
+     ||((ide_exec == IDE_EXEC_SEND_PAYLOAD) && sdc_byte_in_strobe_ide && sdc_byte_addr[0]));
 
-`else // !`ifndef DISABLE_IDE
-assign sdc_sector = sdc_sector_fdc;      
-assign sdc_rd[7:4] = 4'b0000; 
-assign sdc_wr[7:4] = 4'b0000; 
+`else // !`ifdef ENABLE_IDE
+assign sdc_sector = sdc_sector_fdc;
+assign sdc_rd = { 4'b0000, sdc_rd_fdc };
+assign sdc_wr = { 4'b0000, sdc_wr_fdc };
+assign sdc_busy_fdc           = sdc_busy;
+assign sdc_done_fdc           = sdc_done;
+assign sdc_byte_in_strobe_fdc = sdc_byte_in_strobe;
 assign sdc_byte_out_data = sdc_byte_out_data_fdc;
-`endif // !`ifndef DISABLE_IDE   
-
+`endif // !`ifdef ENABLE_IDE
+   
 ///////////////////////////////////////////////////////////////////////
 
 // apply blanking to video. May actually not be needed as the HDMI
@@ -1438,8 +1484,6 @@ wire [15:0] JOYA1 = 16'h0000;
 /* ======================================================================================== */
 /* =============================== internal ROM and RAM =================================== */
 /* ======================================================================================== */
-/* =============================== internal ROM and RAM =================================== */
-/* ======================================================================================== */
 
 /* option to map a (small) internal rom. This can be useful for testing if
    flash and/or sdram aren't working properly during board bringup */
@@ -1449,13 +1493,13 @@ reg [15:0] rom[1024];  // 2kbytes rom
 
 // here, one of the rom images from the test_roms directory may be selected
 `ifdef ENABLE_INT_ROM_BLINK_LED
-initial $readmemh("pwr_led_blink.hex", rom);   // pwr_led_blink is a very basic cpu test
+initial $readmemh("test_roms/pwr_led_blink.hex", rom);   // pwr_led_blink is a very basic cpu test
 `elsif ENABLE_INT_ROM_VIDEO_INIT
-initial $readmemh("video_init.hex", rom);
+initial $readmemh("test_roms/video_init.hex", rom);
 `elsif ENABLE_INT_ROM_FLASH_READ
-initial $readmemh("flash_read.hex", rom);
+initial $readmemh("test_roms/flash_read.hex", rom);
 `elsif ENABLE_INT_ROM_RAM_TEST
-initial $readmemh("ram_test.hex", rom);
+initial $readmemh("test_roms/ram_test.hex", rom);
 `else
 $error "Please specify a ROM to use internally"
 `endif
@@ -1476,31 +1520,32 @@ wire int_rom_sel = ram_address[22:11] == 12'hf00;
 reg [7:0] raml[1024];  // 2kbytes ram
 reg [7:0] ramh[1024];
 
-wire int_ram_sel = ram_address[22:11] == 12'h000;
+wire int_ram_sel = ram_address[23:11] == 13'h0000;
 reg [15:0] ramD;
 always_ff @(posedge clk_sys) begin
-	if(clk7n_en) begin
-		if(!_ram_oe)
-			ramD <= { ramh[ram_address[10:1]], raml[ram_address[10:1]] };
-	   end
+   if(clk7n_en) begin
+      if(!_ram_oe)
+	ramD <= { ramh[ram_address[10:1]], raml[ram_address[10:1]] };
+   end
    
-           if(!_ram_we && int_ram_sel) begin
-		   if(!_ram_bhe) ramh[ram_address[10:1]] <= ram_data[15:8];
-		   if(!_ram_ble) raml[ram_address[10:1]] <= ram_data[7:0];
-	   end
+   if(!_ram_we && int_ram_sel) begin
+      if(!_ram_bhe) ramh[ram_address[10:1]] <= ram_data[15:8];
+      if(!_ram_ble) raml[ram_address[10:1]] <= ram_data[7:0];
+   end
 end
 
-wire [15:0] ramdata_in_ext = int_rom_sel?romD:
-						       int_ram_sel?ramD:
-							   ramdata_in;
-`else
-wire [15:0] ramdata_in_ext = int_rom_sel?romD:
-							   ramdata_in;
+wire [15:0] ramdata_in_ext = int_rom_sel?romD:int_ram_sel?ramD:ramdata_in;
+`else // !`ifdef ENABLE_INT_RAM
+
+// only rom enabled
+wire [15:0] ramdata_in_ext = int_rom_sel?romD:ramdata_in;
 `endif
 
 `else
 wire [15:0] ramdata_in_ext = ramdata_in;
 `endif
+
+/* ======================================================================================== */
 
 `ifdef ENABLE_AT_MODEM
 // bridge between the serial port of paula and the virtual AT modem in the
@@ -1551,7 +1596,7 @@ minimig minimig
         .memory_config ({memory_config[7:4], slowram_config, memory_config[1:0]}), // effective RAM sizes
         .chipset_config(chipset_config  ), 
         .floppy_config (floppy_config   ), 
-`ifndef DISABLE_IDE
+`ifdef ENABLE_IDE
         .ide_config    (ide_config      ), 
 `endif
  
@@ -1620,7 +1665,10 @@ minimig minimig
 	._vsync       (vs_in            ), // vertical sync
 	._csync       (                 ), // composite sync
 	.field1       (                 ),
-	.lace         (                 ),
+	.lace         (interlace        ),
+	.long_frame   (long_frame       ),
+	.display_pal  (display_pal      ),
+	.native_timing(native_timing    ),
 	.red          (red              ), // red
 	.green        (green            ), // green
 	.blue         (blue             ), // blue
@@ -1639,7 +1687,7 @@ minimig minimig
 	//user i/o
 	.cpucfg       (cpucfg ), // CPU config
 
-`ifndef DISABLE_IDE
+`ifdef ENABLE_IDE
 	.hdd_led      ( hdd_led         ),
 	.ide_fast     (                 ),
 	.ide_ext_irq  ( 1'b0            ),
@@ -1654,12 +1702,12 @@ minimig minimig
         // sd card interface for floppy disk emulation
         .sdc_img_mounted    ( sdc_img_mounted[3:0]  ),
         .sdc_img_size       ( sdc_img_size[31:0]    ),  // length of image file
-        .sdc_rd             ( sdc_rd[3:0]           ),
-        .sdc_wr             ( sdc_wr[3:0]           ),
+        .sdc_rd             ( sdc_rd_fdc            ),
+        .sdc_wr             ( sdc_wr_fdc            ),
         .sdc_sector         ( sdc_sector_fdc        ),
-        .sdc_busy           ( sdc_busy              ),
-        .sdc_done           ( sdc_done              ),
-	.sdc_byte_in_strobe ( sdc_byte_in_strobe    ),
+        .sdc_busy           ( sdc_busy_fdc          ),
+        .sdc_done           ( sdc_done_fdc          ),
+	.sdc_byte_in_strobe ( sdc_byte_in_strobe_fdc ),
 	.sdc_byte_addr      ( sdc_byte_addr         ),
 	.sdc_byte_in_data   ( sdc_byte_in_data      ),
  	.sdc_byte_out_data  ( sdc_byte_out_data_fdc ) 
@@ -1673,13 +1721,12 @@ Amber AMBER
 	.scanline(video_config[1:0]),	//scanline effect enable
 	.htotal(htotal[8:1]),		//video line length
 	.hires(res[0]),			//display is in hires mode (from bplcon0)
-	.dblscan(1'b1),			//enable VGA output (enable scandoubler)
+	.dblscan(native_timing[31:24] == 8'd0),
 	.red_in(r_in), 			//red componenent video in
 	.green_in(g_in),  		//green component video in
 	.blue_in(b_in),			//blue component video in
 	._hsync_in(hs_in),		//horizontal synchronisation in
 	._vsync_in(vs_in),		//vertical synchronisation in
-	._csync_in(1'b1),		//composite synchronization in, only used if dblscan==0
 	.red_out(r), 		        //red componenent video out
 	.green_out(g),  	        //green component video out
 	.blue_out(b),		        //blue component video out

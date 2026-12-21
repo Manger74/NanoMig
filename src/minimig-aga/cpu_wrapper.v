@@ -413,6 +413,9 @@ TG68KdotC_Kernel
 // verilator runs the verilog translated variant which doesn't support configuration but
 // is hard coded for full configurability (all configs set to 2)
 #(
+`ifdef TG68K_REGFILE_EBR
+	.REGFILE_EBR(1),
+`endif
 	.SR_Read(2),        // 0=>user,   1=>privileged,    2=>switchable with CPU(0)
 	.VBR_Stackframe(2), // 0=>no,     1=>yes/extended,  2=>switchable with CPU(0)
 	.extAddr_Mode(2),   // 0=>no,     1=>yes,           2=>switchable with CPU(1)
@@ -424,28 +427,6 @@ TG68KdotC_Kernel
 `endif
 cpu_inst_p
 (
-`ifdef VERILATOR
-  // the verilog translation of the kernel used for simulation has
-  // all-lowercase port names
-  .clk(clk),
-  .nreset(reset),
-  .clkena_in(cpu_clkena),
-  .data_in(cpu_din),
-  .ipl(cpu_ipl),
-  .ipl_autovector(1),
-  .regin_out(),
-  .addr_out(cpu_addr_p),
-  .data_write(cpu_dout_p),
-  .nwr(wr_p),
-  .nuds(uds_p),
-  .nlds(lds_p),
-  .nresetout(reset_out_p),
-  .longword(longword),
-  .cpu(cpucfg),
-  .busstate(cpustate_p),		// 0: fetch code, 1: no memaccess, 2: read data, 3: write data
-  .cacr_out(cacr_p),
-  .vbr_out(vbr_p)
-`else
   .clk(clk),
  `ifdef ENABLE_FX68K
   .nReset(reset && cpucfg[1]),
@@ -472,7 +453,6 @@ cpu_inst_p
   .regin_out(),
   .CACR_out(cacr_p),
   .VBR_out(vbr_p)
-`endif
 );
 `endif
 

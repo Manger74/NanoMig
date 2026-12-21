@@ -71,7 +71,7 @@ Amber amber (
   .clk28m(clk28), .lr_filter(2'b00), .hr_filter(2'b00), .scanline(2'b00),
   .htotal(8'd226), .hires(1'b1), .dblscan(1'b1),
   .red_in(pix[11:8]), .green_in(pix[7:4]), .blue_in(pix[3:0]),
-  ._hsync_in(hs_n), ._vsync_in(vs_n), ._csync_in(1'b1),
+  ._hsync_in(hs_n), ._vsync_in(vs_n),
   .red_out(r), .green_out(g), .blue_out(b), ._hsync_out(ohs), ._vsync_out(ovs),
   .ff_en(FF_EN[0]), .ff_len(ff_len),
   .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),

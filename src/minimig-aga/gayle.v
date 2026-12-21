@@ -136,7 +136,6 @@ wire [31:0] ide0_data;
 wire [15:0] ide0_readdata;
 wire        ide0_intreq, ide0_drq, ide0_nodata;
 
-`ifndef DISABLE_IDE
 ide ide0
 (
 	.clk(clk),
@@ -164,13 +163,12 @@ ide ide0
 	.mgmt_read(ide_read & ~ide_address[4]),
 	.mgmt_readdata(ide0_readdata)
 );
-`endif
    
 wire [31:0] ide1_data;
 wire [15:0] ide1_readdata;
 wire        ide1_intreq, ide1_drq, ide1_nodata;
 
-`ifndef DISABLE_IDE
+`ifdef ENABLE_IDE1
 ide ide1
 (
 	.clk(clk),
@@ -198,7 +196,17 @@ ide ide1
 	.mgmt_read(ide_read & ide_address[4]),
 	.mgmt_readdata(ide1_readdata)
 );
-`endif
+`else // !`ifdef ENABLE_IDE1   
+// ! ENABLE_IDE1: remove the second IDE port (IDE1), frees its 16kB buffer (8 BRAM).
+// Behave exactly like an IDE1 without drive: reads return ffffffff, no irq/drq/no_data,
+// request stays in reset state.
+assign ide1_data     = 32'hffffffff;
+assign ide1_readdata = 16'h0000;
+assign ide1_intreq   = 1'b0;
+assign ide1_drq      = 1'b0;
+assign ide1_nodata   = 1'b0;
+assign ide_req[5:3]  = 3'b110; 
+`endif // !`ifdef ENABLE_IDE1
    
 wire   intreq  = ide0_intreq | ide1_intreq;
 wire   gayleid = ~gayleid_cnt[1] | gayleid_cnt[0];
