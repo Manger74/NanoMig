@@ -19,7 +19,7 @@ Current state:
   * Kick Switch (Kickstart 1.3 / 3.1 / 3.2)
   * Up to four virtual floppy drives
   * Floppy disk write support
-  * HDMI video and audio, PAL and NTSC
+  * HDMI video and audio, including PAL, NTSC, DBLPAL and DBLNTSC
   * Keyboard and mouse via USB
   * Joysticks via USB or DB9 ports 
   * Up to two virtual IDE hard disks, read and write support
@@ -46,7 +46,42 @@ Network options:
 
 Planned features: 
 
-  * Roadshow / Companion PPP Tunnel (Internet access)  
+  * Virtual Zorro II Network Card for Sana II & Roadshow
+  * Flicker Fixer 
+
+## Native DBLPAL and DBLNTSC over HDMI
+
+For stable native HDMI output, use the AmigaOS `VGAOnly` monitor driver
+together with `DBLPAL`, `DBLNTSC`, or both. Copy the drivers you want to use
+and `VGAOnly` from **Storage → Monitors** to **Devs → Monitors**.
+
+To configure the HDMI timing, select the `DBLPAL` or `DBLNTSC` driver icon in
+**Devs → Monitors** and choose **Icons → Information**. In the **Tool Types**
+list, edit any matching entries or click **New** to add them. Press **Return**
+after each entry, then click **Save**. If you use both drivers, repeat these
+steps for the other icon.
+
+For `DBLPAL`, set both entries.
+
+```text
+TOTCLKS=0x7E
+TOTROWS=0x258
+```
+
+For `DBLNTSC`, set this entry.
+
+```text
+TOTCLKS=0x7E
+```
+
+Reboot, then choose **DBLPAL: High Res No Flicker** or
+**DBLNTSC: High Res No Flicker** in **Prefs → ScreenMode**.
+[AmigaOS monitor drivers](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_Workbench_Monitors)
+
+In **Prefs → Overscan**, select the monitor you configured. Center the image
+using both **Edit Graphics Size** and **Edit Text Size**, then click **Save**.
+Native modes bypass Amber's scan doubler. The NanoMig scanline effect is
+available with scan-doubled PAL and NTSC.
 
 ## Videos
 
@@ -108,7 +143,7 @@ Change the target driver to WinUSB and click Replace Driver (or Install Driver).
 3.) flash Kickstart  
 
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x400000 kick31.rom```   
-```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x700000 kick13.rom``` or ```512k Kick 1.3 HDD Boot Rom```
+```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x700000 kick13.rom``` or ```512k Kick 1.3 HDD Boot Rom```  
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x740000 kick13.rom```  
 ```openFPGALoader -c ft231X --pins=7:3:5:6 -f -o 0x780000 kick32.rom```  
   
@@ -129,8 +164,9 @@ Change the target driver to WinUSB and click Replace Driver (or Install Driver).
   * Use ADF-Opus to create and modify ADF images under Windows [ADFOpus2025](https://github.com/chironb/ADFOpus2025)
 
 ## Rigid Disk Block Info
-Please make sure to use RDB (Rigid Disk Block) images with a **Start Offset 0**.  
-If unallocated space is present before the RDB, the HDF image won't be recognized.
+~~Please make sure to use RDB (Rigid Disk Block) images with a **Start Offset 0**.  
+If unallocated space is present before the RDB, the HDF image won't be recognized.~~  
+Fixed in the latest build!
 
 ## Build setting (Tang Nano 20K only!)
 The core needs to be able to react on bl616 jtagsel Signal (all boards except tn20k).  
@@ -171,7 +207,6 @@ Tobias Gubener
 Rok Krajnc  
 Dennis van Weeren  
 
-Special thanks to **Till Harbaum** ([harbaum](https://github.com/harbaum)) for the invention of the **NanoMig**!  
 Many thanks to **Alastair M. Robinson** ([robinsonb5](https://github.com/robinsonb5)) for his contributions to the **NanoMig**, in particular **Fastram** and **68020** cpu!  
 Many thanks to **Mateusz Nalewajski** ([m1nl](https://github.com/m1nl)) and **djnice** ([djnice](https://github.com/djnice)) for the implementation of the **AGA chipset** with Embedded Block Ram and many more contributions!
 

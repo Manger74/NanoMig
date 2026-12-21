@@ -1,3 +1,5 @@
-set board "tang_primer25k"
 set config "amiga"
-source scripts/update_xml.tcl
+set board "tang_primer25k"
+set xml_enable [list "FX68K" "KICKSWITCH" "JTAGSELN" "IDE" "RTC" "HDMI"]
+cd ..
+source ./scripts/update_xml.tcl

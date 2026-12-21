@@ -91,8 +91,7 @@ always @(posedge clk) begin
     // account for back porches to adjust image position within the
     // HDMI frame. Center screen according to screen type standard (0),
     // overscan (1) or wide (2)
-    // 800x600 (3) uses the wide window and starts at PAL line 12 (vcnt 19: 18 cuts the bottom, 20 the top line)
-    if( hcnt == (screen[1]?88:(screen==2'd1)?120:162) && vcnt == ((&screen && pal)?19:46) && changed) begin
+    if( hcnt == ((screen==2'd2)?88:(screen==2'd1)?120:162) && vcnt == 46 && changed) begin
         vreset <= 1'b1;
         changed <= 1'b0;
     end
