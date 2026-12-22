@@ -367,7 +367,11 @@ wire spi_io_dout;
 wire spi_io_intn;   
 wire spi_io_din;   
 wire spi_io_ss; 
+`ifdef ENABLE_NANOPORT
+wire spi_io_clk /* synthesis syn_keep=1 */;   // kept so the sdc can constrain the muxed spi clock
+`else
 wire spi_io_clk;   
+`endif
 reg spi_ext;
 
 `ifdef INTERNAL_COMPANION		   

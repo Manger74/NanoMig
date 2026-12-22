@@ -389,7 +389,10 @@ if {$dev eq "nano20k"} {
 	# nanoport network card, needs the TG68K and the external FPGA
 	# Companion (SPI target 5), see doc/NANOPORT.md. The AT modem is
 	# removed by the ff option below
-	if {$deluxe} { lappend defines "ENABLE_NANOPORT" }
+	if {$deluxe} {
+	    lappend defines "ENABLE_NANOPORT"
+	    lappend sdc tang/nano20k/nanomig_deluxe.sdc
+	}
     }
 
     # flicker fixer option: weave deinterlacer in Amber with a field buffer
