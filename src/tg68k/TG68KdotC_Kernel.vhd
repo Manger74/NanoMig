@@ -360,6 +360,14 @@ architecture logic of TG68KdotC_Kernel is
 	signal VBR					: std_logic_vector(31 downto 0);
 	signal CACR					: std_logic_vector(3 downto 0);
 	signal CACR030				: std_logic_vector(13 downto 0);
+	signal CAAR030				: std_logic_vector(31 downto 0);
+	-- 68EC030: RTE frame handling and access to the interrupt stack pointer
+	signal rte_cnt				: std_logic_vector(4 downto 0);	-- longwords still to be removed
+	signal rte_first			: std_logic;	-- first frame of this RTE
+	signal rte_ccr				: std_logic_vector(4 downto 0);	-- CCR before the RTE
+	signal rte_format_error	: std_logic;	-- format error frame is being written
+	signal trap_format		: bit;
+	signal movec_isp			: std_logic;
 	signal DFC					: std_logic_vector(2 downto 0);
 	signal SFC					: std_logic_vector(2 downto 0);
 	
@@ -655,7 +663,7 @@ END GENERATE;
 -----------------------------------------------------------------------------
 -- Write Reg
 -----------------------------------------------------------------------------
-PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, movem_actiond, exec, ALUout, memaddr, memaddr_a, ea_only, USP, movec_data)
+PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, movem_actiond, exec, ALUout, memaddr, memaddr_a, ea_only, USP, movec_data, movec_isp, reg_QB)
 	BEGIN
 		regin <= ALUout;
 		IF exec(save_memaddr)='1' THEN
@@ -665,7 +673,13 @@ PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, mov
 		ELSIF exec(from_USP)='1' THEN
 			regin <= USP;	
 		ELSIF exec(movec_rd)='1' THEN
-			regin <= movec_data;
+			IF movec_isp='1' THEN
+				regin <= reg_QB;
+			ELSE
+				regin <= movec_data;
+			END IF;
+		ELSIF exec(movec_wr)='1' AND movec_isp='1' THEN
+			regin <= reg_QB;
 		END IF;
 		
 		IF Bwrena='1' THEN
@@ -701,10 +715,12 @@ PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, mov
 -----------------------------------------------------------------------------
 -- set dest regaddr
 -----------------------------------------------------------------------------
-PROCESS (opcode, rf_source_addrd, brief, setstackaddr, dest_hbits, dest_areg, dest_LDRareg, data_is_source, sndOPC, exec, set, dest_2ndHbits, dest_2ndLbits, dest_LDRHbits, dest_LDRLbits, last_data_read)
+PROCESS (opcode, rf_source_addrd, brief, movec_isp, setstackaddr, dest_hbits, dest_areg, dest_LDRareg, data_is_source, sndOPC, exec, set, dest_2ndHbits, dest_2ndLbits, dest_LDRHbits, dest_LDRLbits, last_data_read)
 	BEGIN
 		IF exec(movem_action) ='1' THEN
 			rf_dest_addr <= rf_source_addrd;
+		ELSIF set(briefext)='1' AND movec_isp='1' AND opcode(0)='1' THEN		-- movec Rn,ISP
+			rf_dest_addr <= "1111";
 		ELSIF set(briefext)='1' THEN
 			rf_dest_addr <= brief(15 downto 12);
 		ELSIF set(get_bfoffset)='1' THEN
@@ -737,7 +753,7 @@ PROCESS (opcode, rf_source_addrd, brief, setstackaddr, dest_hbits, dest_areg, de
 -----------------------------------------------------------------------------
 -- set source regaddr
 -----------------------------------------------------------------------------
-PROCESS (opcode, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOPC, exec, set, source_2ndLbits, source_2ndHbits, 	source_LDRLbits, source_LDRMbits, last_data_read, source_2ndMbits)
+PROCESS (opcode, brief, movec_isp, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOPC, exec, set, source_2ndLbits, source_2ndHbits, 	source_LDRLbits, source_LDRMbits, last_data_read, source_2ndMbits)
 	BEGIN
 		IF exec(movem_action)='1' OR set(movem_action) ='1' THEN
 			IF movem_presub='1' THEN
@@ -745,6 +761,12 @@ PROCESS (opcode, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOP
 			ELSE
 				rf_source_addr <= movem_regaddr;
 			END IF; 
+		ELSIF set(briefext)='1' AND movec_isp='1' THEN
+			IF opcode(0)='1' THEN		-- movec Rn,ISP
+				rf_source_addr <= brief(15 downto 12);
+			ELSE								-- movec ISP,Rn
+				rf_source_addr <= "1111";
+			END IF;
 		ELSIF source_2ndLbits='1' THEN
 			rf_source_addr <= '0'&sndOPC(2 downto 0);
 		ELSIF source_2ndHbits='1' THEN
@@ -869,6 +891,8 @@ PROCESS (clk)
 				
 				IF writePC='1' THEN
 					data_write_tmp <= TG68_PC;
+				ELSIF exec(writePC_add)='1' AND rte_format_error='1' THEN
+					data_write_tmp <= exe_pc;		-- format error: address of the RTE
 				ELSIF exec(writePC_add)='1' THEN
 					data_write_tmp <= TG68_PC_add;
 -- paste and copy form TH	---------	
@@ -908,7 +932,11 @@ PROCESS (clk)
 				ELSIF direct_data='1' THEN
 					data_write_tmp <= last_data_read;
 				ELSIF writeSR='1'THEN
-					data_write_tmp(15 downto 0) <= trap_SR(7 downto 0)& Flags(7 downto 0);
+					IF rte_format_error='1' THEN
+						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0) & "000" & rte_ccr;
+					ELSE
+						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0)& Flags(7 downto 0);
+					END IF;
 				ELSE	
 					data_write_tmp <= OP2out;
 				END IF;
@@ -977,6 +1005,9 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 				END IF;	
 				IF trap_1111='1' THEN
 					trap_vector(9 downto 0) <= "00" & X"2C";
+				END IF;	
+				IF trap_format='1' THEN
+					trap_vector(9 downto 0) <= "00" & X"38";
 				END IF;	
 				IF trap_trap='1' THEN
 					trap_vector(9 downto 0) <= "0010" & opcode(3 downto 0) & "00";
@@ -1473,6 +1504,11 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				IF exec(directSR)='1' OR set_stop='1' THEN
 					FlagsSR <= data_read(15 downto 8);
 				END IF;	
+				IF trap_format='1' THEN		-- frame not accepted, undo loading the SR
+					make_trace <= '0';
+					FlagsSR <= '0' & trap_SR(6 downto 0);
+					FC(2) <= '1';
+				END IF;	
 				IF interrupt='1' AND trap_interrupt='1' THEN
 					FlagsSR(2 downto 0) <=rIPL_nr;
 				END IF;	
@@ -1501,7 +1537,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
-		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr)
+		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr, cpu030, rte_cnt)
 	BEGIN
 		TG68_PC_brw <= '0';	
 		setstate <= "00";
@@ -1545,6 +1581,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		trap_1111 <='0';
 		trap_trap <='0';
 		trap_trapv <= '0';
+		trap_format <= '0';
 		trapmake <='0';
 		set_vectoraddr <='0';
 		writeSR <= '0';
@@ -3901,12 +3938,52 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 						set(postadd) <= '1';
 						setstackaddr <= '1';
 						next_micro_state <= rte5;
+					elsif cpu030='1' and last_data_in(15 downto 12)="0001" then
+											-- throwaway frame, continue with the next one
+						setstate <= "10";
+						datatype <= "01";
+						set(postadd) <= '1';
+						setstackaddr <= '1';
+						set(directSR) <= '1';
+						next_micro_state <= rte1;
+					elsif cpu030='1' and (last_data_in(15 downto 12)="1001" or last_data_in(15 downto 13)="101") then
+											-- $9, $A and $B, remove the remaining longwords
+						setstate <= "10";
+						datatype <= "10";
+						set(postadd) <= '1';
+						setstackaddr <= '1';
+						next_micro_state <= rte5;
+					elsif cpu030='1' and last_data_in(15 downto 12)/="0000" then
+											-- unknown format: step back to the start of
+											-- the frame (8 bytes) and raise a format error
+						setstate <= "10";
+						datatype <= "10";
+						set(presub) <= '1';
+						setstackaddr <= '1';
+						next_micro_state <= rte6;
 					else
 						datatype <= "01";
 						next_micro_state <= nop;
 					end if;
 				WHEN rte5 =>            -- RTE
-					next_micro_state <= nop;
+					IF rte_cnt/="00000" THEN
+						setstate <= "10";
+						datatype <= "10";
+						set(postadd) <= '1';
+						setstackaddr <= '1';
+						next_micro_state <= rte5;
+					ELSE
+						next_micro_state <= nop;
+					END IF;
+				WHEN rte6 =>            -- RTE format error
+					setstate <= "10";
+					datatype <= "10";
+					set(presub) <= '1';
+					setstackaddr <= '1';
+					next_micro_state <= rte7;
+				WHEN rte7 =>            -- RTE format error
+					trap_format <= '1';
+					trapmake <= '1';
 -------------------------------------
 
 				WHEN rtd1 =>		-- RTD
@@ -3920,7 +3997,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 					set_writePCbig <='1';
 					IF (brief(11 downto 0)=X"000" OR brief(11 downto 0)=X"001" OR brief(11 downto 0)=X"800" OR brief(11 downto 0)=X"801") OR 
 					   (cpu(1)='1' AND (brief(11 downto 0)=X"002" OR brief(11 downto 0)=X"802" OR brief(11 downto 0)=X"803" OR brief(11 downto 0)=X"804")) THEN
-						IF opcode(0)='0' THEN
+						IF opcode(0)='0' OR movec_isp='1' THEN
 							set(Regwrena) <= '1';
 						END IF;
 --					ELSIF brief(11 downto 0)=X"800"OR brief(11 downto 0)=X"001" OR brief(11 downto 0)=X"000" THEN
@@ -4082,14 +4159,58 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 -----------------------------------------------------------------------------
 -- MOVEC
 -----------------------------------------------------------------------------
-  process (clk, SFC, DFC, VBR, CACR, CACR030, cpu030, brief)
+  -- 68EC030: with the master stack not implemented A7 is the interrupt stack pointer
+  movec_isp <= '1' when cpu030='1' and brief(11 downto 0)=X"804" else '0';
+
+  process (clk)
+  begin
+	if rising_edge(clk) then
+	  if Reset='1' then
+		rte_format_error <= '0';
+		rte_first <= '0';
+	  elsif clkena_lw='1' then
+		if micro_state=rte4 then
+		  -- longwords left after the first one
+		  case last_data_in(15 downto 12) is
+			when "1001" => rte_cnt <= "00010";	-- $9: 10 words
+			when "1010" => rte_cnt <= "00101";	-- $A: 16 words
+			when "1011" => rte_cnt <= "10100";	-- $B: 46 words
+			when others => rte_cnt <= "00000";
+		  end case;
+		elsif micro_state=rte5 then
+		  rte_cnt <= rte_cnt-1;
+		end if;
+
+		-- the CCR is replaced at the end of the first rte1
+		if decodeOPC='1' then
+		  rte_first <= '1';
+		elsif micro_state=rte1 then
+		  rte_first <= '0';
+		  if rte_first='1' then
+			rte_ccr <= Flags(4 downto 0);
+		  end if;
+		end if;
+
+		if trap_format='1' then
+		  rte_format_error <= '1';
+		elsif micro_state=trap3 then
+		  rte_format_error <= '0';
+		end if;
+	  end if;
+	end if;
+  end process;
+
+  process (clk, SFC, DFC, VBR, CACR, CACR030, CAAR030, cpu030, brief)
   begin
 	-- all other hexa codes should give illegal isntruction exception
 	if rising_edge(clk) then
+	  -- the clear bit is a strobe, every write of a 1 has to clear the cache
+	  CACR(3) <= '0';
 	  if Reset = '1' then
 		VBR <= (others => '0');
 		CACR <= (others => '0');
 		CACR030 <= (others => '0');
+		CAAR030 <= (others => '0');
 	  elsif clkena_lw = '1' and exec(movec_wr) = '1' then
 		case brief(11 downto 0) is
 		  when X"000" => SFC <= reg_QA(2 downto 0); -- SFC -- 68010+
@@ -4100,9 +4221,9 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 			CACR030 <= reg_QA(13 downto 0) and "11001100010011";	-- 030 R/W bits WA,DBE,FD,ED,IBE,FI,EI ($3313)
 		  when X"800" => NULL; -- USP -- 68010+
 		  when X"801" => VBR <= reg_QA; -- 68010+
-		  when X"802" => NULL; -- CAAR -- 68020+
+		  when X"802" => if cpu030 = '1' then CAAR030 <= reg_QA; end if; -- CAAR -- 68020+
 		  when X"803" => NULL; -- MSP -- 68020+
-		  when X"804" => NULL; -- isP -- 68020+
+		  when X"804" => NULL; -- isP -- 68020+, 68EC030: see movec_isp
 		  when others => NULL;
 		end case;
 	  end if;
@@ -4121,6 +4242,10 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 
 	  when X"801" => 
 		movec_data <= VBR;
+	  when X"802" =>
+		if cpu030 = '1' then
+		  movec_data <= CAAR030;
+		end if;
 		--end if;
 	  when others => NULL;
 	end case;

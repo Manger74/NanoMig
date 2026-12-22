@@ -94,9 +94,8 @@ reg         sdr_sm_ilru;
 reg         sdr_sm_dlru;
 
 // cpu cache control
-reg   [1:0] cc_clr_r;
+reg         cc_clr_r;
 wire        cpu_cache_enable;
-wire        cpu_cache_clear;
 reg         cc_en;
 reg         cc_clr;
 // cpu address
@@ -217,24 +216,32 @@ localparam [3:0]
 //// cpu side ////
 
 // cpu cache control
+// A clear request may be a single cycle pulse at any time. Keep it pending
+// until the clear is actually started, the cpu side is parked in its init
+// state by then.
+wire        cc_clr_start = cc_clr && (cpu_sm_state == CPU_SM_INIT) && (sdr_sm_state == SDR_SM_IDLE);
+
 always @ (posedge clk) begin
-	if (rst) cc_clr_r <= 2'd0;
-	else if (!cpu_cs) cc_clr_r <= {cc_clr_r[0], cpu_cache_ctrl[3]};
+	if (rst) begin
+		cc_clr_r <= 1'b0;
+		cc_clr   <= 1'b0;
+	end else begin
+		cc_clr_r <= cpu_cache_ctrl[3];
+		if (cpu_cache_ctrl[3] && !cc_clr_r) cc_clr <= 1'b1;
+		else if (cc_clr_start)              cc_clr <= 1'b0;
+	end
 end
 
 assign cpu_cache_enable = cpu_cache_ctrl[0];
 //assign cpu_cache_freeze = cpu_cache_ctrl[1];
-assign cpu_cache_clear  = cc_clr_r[0] && !cc_clr_r[1];
 
 always @ (posedge clk) begin
 	if (rst) begin
 		cc_en  <= 1'b0;
 		//cc_fr  <= 1'b0;
-		cc_clr <= 1'b0;
 	end else if (!cpu_cs) begin
 		cc_en  <= cpu_cache_enable;
 		//cc_fr  <= cpu_cache_freeze;
-		cc_clr <= cpu_cache_clear;
 	end
 end
 
@@ -274,7 +281,7 @@ always @ (posedge clk) begin
     case (cpu_sm_state)
       CPU_SM_INIT : begin
         // waiting for cache init
-        if (cache_init_done) begin
+        if (cache_init_done && !cc_clr) begin
           cpu_sm_state <= CPU_SM_IDLE;
         end else begin
           cpu_sm_state <= CPU_SM_INIT;
@@ -282,17 +289,17 @@ always @ (posedge clk) begin
       end
       CPU_SM_IDLE : begin
         // waiting for CPU access
-        if (cpu_cs) begin
+        // a pending clear goes first, the access waits until it's done
+        if (cc_clr) begin
+          cpu_sm_state <= CPU_SM_INIT;
+        end else if (cpu_cs) begin
           if (cpu_we) begin
             cpu_sm_state <= CPU_SM_WRITE;
           end else begin
             cpu_sm_state <= CPU_SM_READ;
           end
         end else begin
-          if (cc_clr)
-            cpu_sm_state <= CPU_SM_INIT;
-          else
-            cpu_sm_state <= CPU_SM_IDLE;
+          cpu_sm_state <= CPU_SM_IDLE;
         end
       end
       CPU_SM_WRITE : begin
@@ -494,7 +501,8 @@ always @ (posedge clk) begin
         // wait for action
         cache_init_done <= 1'b1;
         sdr_sm_adr <= snoop_adr[10:1];
-        if (cc_clr) begin
+        if (cc_clr_start) begin
+          cache_init_done <= 1'b0;
           sdr_sm_state <= SDR_SM_INIT0;
         end
         else if (snoop_act) begin
