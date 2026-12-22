@@ -337,7 +337,10 @@ if {$dev eq "nano20k"} {
 	    lappend defines "ENABLE_TG68K_020_ONLY"
 	}
 
-	# once tg68k is enabled add its timing constraints
+	# once tg68k is enabled add its timing constraints. The cpu selection
+	# register is optimized away with the fixed 68020, gowin then stops at
+	# a constraint on it
+	if {!$deluxe} { lappend sdc tang/nano20k/nanomig_tg68k_cpusel.sdc }
 	lappend sdc tang/nano20k/nanomig_tg68k.sdc
     }
 	

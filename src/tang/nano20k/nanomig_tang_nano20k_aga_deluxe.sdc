@@ -38,7 +38,6 @@ set_false_path -from [get_cells {sysctrl/system_volume*}]
 set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS1/bl1/*}] -setup -end 4
 set_multicycle_path -from [get_regs {*PAULA1/pf1/dsklen*}] -to [get_regs {*AGNUS1/bl1/*}] -hold -end 3
 set_false_path -from [get_cells {sysctrl/system_turbo*}]
-set_false_path -from [get_cells {sysctrl/system_cpu*}]
 // the TG68K advances at most every second clk28 cycle (CPU_SLOW14 in
 // cpu_wrapper.v), so all its internal register to register paths are
 // true two cycle paths
