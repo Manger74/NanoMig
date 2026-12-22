@@ -10,6 +10,7 @@ if {$argc == 0} {
     puts "       options:"
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
     puts "                        ff        - add the flicker fixer (weave deinterlacer)"
+    puts "                        deluxe    - aga + ff with fixed 68020, nanoport and FlashFloppy drive sounds"
     puts "               tp25k:   aga        - build aga variant"
     puts "               gw5a_25: aga        - build aga variant"
     puts "               all:     nosyn      - generate files only, don't run synthesis"
@@ -301,6 +302,20 @@ if {$dev eq "nano20k"} {
 
     # ====================== parse options =============================
 
+    # deluxe option: aga + flicker fixer/SuperPAL, 68020 only, nanoport network
+    # card and FlashFloppy style drive sounds, see doc/DELUXE.md
+    set deluxe 0
+    if {[lsearch -exact $options "deluxe"] >= 0} {
+	if {[lsearch -exact $options "lcd"] >= 0} {
+	    puts "ERROR option deluxe needs hdmi, it cannot be combined with lcd"
+	    exit 1
+	}
+	puts "Building deluxe variant"
+	set deluxe 1
+	set options [lsearch -inline -all -not -regexp $options {^(deluxe|aga|ff)$}]
+	lappend options "aga" "ff"
+    }
+
     # AGA option
     if {[lsearch -exact $options "aga"] >= 0} {
 	set options [lsearch -inline -all -not -exact $options "aga"]
@@ -314,6 +329,13 @@ if {$dev eq "nano20k"} {
 	lappend defines "ENABLE_TG68K" "ENABLE_AGA" "CPU_SLOW14" "ENABLE_CACHE" "ENABLE_TURBO"
 	lappend defines "NO_WS2812" "DENISE_RAM" "DISABLE_TG68K_010" "ENABLE_TG68K_MENU_NO_010" "CHIPRAM_CACHE"
 	lappend defines "ENABLE_AT_MODEM"
+
+	if {$deluxe} {
+	    # hard-wire the 68020, saves logic and removes the CPU menu entry
+	    set defines [lsearch -inline -all -not -exact $defines "DISABLE_TG68K_010"]
+	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_TG68K_MENU_NO_010"]
+	    lappend defines "ENABLE_TG68K_020_ONLY"
+	}
 
 	# once tg68k is enabled add its timing constraints
 	lappend sdc tang/nano20k/nanomig_tg68k.sdc
@@ -354,10 +376,8 @@ if {$dev eq "nano20k"} {
 
 	# all non-lcd builds use drive sounds
 	lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
-	# FlashFloppy style drive sounds on the aga build (drive_sounds_FF)
-	if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
-	    lappend defines "FF_DRIVE_SOUNDS"
-	}
+	# FlashFloppy style drive sounds (drive_sounds_FF)
+	if {$deluxe} { lappend defines "FF_DRIVE_SOUNDS" }
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"
 	lappend defines	"ENABLE_MIDI"
@@ -367,12 +387,9 @@ if {$dev eq "nano20k"} {
 	lappend sdc tang/nano20k/nanomig_hdmi.sdc
 
 	# nanoport network card, needs the TG68K and the external FPGA
-	# Companion (SPI target 5), see doc/NANOPORT.md
-	if {[lsearch -exact $defines "ENABLE_TG68K"] >= 0} {
-	    lappend defines "ENABLE_NANOPORT"
-	    # no AT modem next to the network card, leaves room in the FPGA
-	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
-	}
+	# Companion (SPI target 5), see doc/NANOPORT.md. The AT modem is
+	# removed by the ff option below
+	if {$deluxe} { lappend defines "ENABLE_NANOPORT" }
     }
 
     # flicker fixer option: weave deinterlacer in Amber with a field buffer
@@ -381,7 +398,7 @@ if {$dev eq "nano20k"} {
     if {[lsearch -exact $options "ff"] >= 0} {
 	set options [lsearch -inline -all -not -exact $options "ff"]
 	puts "Building flicker fixer variant"
-	append board "_ff"
+	append board [expr {$deluxe ? "_deluxe" : "_ff"}]
 	lappend defines "ENABLE_FLICKER_FIXER"
 	# as in the tested SuperPAL builds: no AT modem and the single click
 	# drive sounds, the 020 build has no room left for them
