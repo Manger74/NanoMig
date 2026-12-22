@@ -5,7 +5,7 @@ separate branches. Build it from `src/` with
 
     gw_sh scripts/build.tcl nano20k deluxe
 
-The bitstream is `impl/pnr/nanomig_tang_nano20k_aga_deluxe.fs`, the IDE project
+The bitstream is `impl/pnr/nanomig_tang_nano20k_aga_deluxe.bin`, the IDE project
 is `gowin_prj/nanomig_tang_nano20k_aga_deluxe.gprj`. The other build variants
 are not affected.
 
