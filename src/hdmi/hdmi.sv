@@ -104,7 +104,7 @@ logic [9:0] hsync_pulse_size;
 logic [9:0] last_line_y;
 logic [9:0] screen_height;
 
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 // SuperPAL (screen 3, PAL): 832x600 for the flicker fixer, no CEA mode
 wire superpal = pal_mode && &screen_mode;
 logic [9:0] vsync_pulse_start;
@@ -205,7 +205,7 @@ always_comb begin
             next_screen_width = 10'd768;
             native_crop = 7'd3;
         end
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
         2'b10, 2'b11: begin   // wide and SuperPAL
 `else
         2'b10: begin
@@ -260,7 +260,7 @@ always_ff @(posedge clk_pixel) begin
         last_line_y <= NATIVE_FRAME_HEIGHT - 10'd1;
         screen_height <= PAL_SCREEN_HEIGHT;
         video_id_code <= cea_pal;
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
         vsync_pulse_start <= 10'd5;
 `endif
 
@@ -332,7 +332,7 @@ always_ff @(posedge clk_pixel) begin
                 end
             endcase
 
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
             vsync_pulse_start <= 10'd5;
             if (!native_scan && superpal) begin
                 screen_height <= 10'd600;

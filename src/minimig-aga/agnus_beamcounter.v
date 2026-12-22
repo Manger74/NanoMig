@@ -34,7 +34,7 @@ module agnus_beamcounter
 	input             aga,            
 	input	            ecs,            // ECS enable switch
 	input	            a1k,            // enable A1000 VBL interrupt timing
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	input             wide,           // 800x600 screen: fixed wide PAL timing
 `endif
 	input	     [15:0] data_in,        // bus data in
@@ -228,7 +228,7 @@ end
 // lies between two hsyncs: lowres hsync 56..90, hblank 52..96, vblank 0..11.
 // The picture starts at DIW 93, the first pixel of DDF $18 with FMODE 3
 // (graphics.library's AGA limit), and wraps 39 lowres into the next line.
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 wire [ 8:0] hsstrt_d  = wide ? 9'd56  : HSSTRT_VAL[8:0];
 wire [ 8:0] hsstop_d  = wide ? 9'd90  : HSSTOP_VAL[8:0];
 wire [ 8:0] hcenter_d = wide ? 9'd282 : HCENTER_VAL[8:0];
@@ -249,7 +249,7 @@ wire [10:0] vbstop_d  = pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
 // graphics.library programs its own values once it sees a programmable
 // monitor (VTOTAL off by one rolled the picture), so ignore them there.
 // harddis_out still follows VARBEAMEN (no hard DDF limits).
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 wire varbeam = varbeamen && !(wide && pal);
 `else
 wire varbeam = varbeamen;

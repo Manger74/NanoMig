@@ -1160,7 +1160,9 @@ nanomig nanomig
 `ifdef ENABLE_FLICKER_FIXER
  ,
  .ff_en(osd_flicker_fixer),
+`ifdef ENABLE_SUPERPAL
  .ff_wide(&osd_video_screen),   // SuperPAL: fixed wide PAL timing in Agnus
+`endif
  .clk_mem(clk_85m),
  .ff_len(ff_len),
  .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
@@ -1476,10 +1478,17 @@ flash (
 `ifdef ENABLE_HDMI
 /* -------------------- HDMI video and audio -------------------- */
 
-wire [7:0] hdmi_offset_x = osd_video_screen[1] ? 8'd106 :   // wide and SuperPAL
-                           (osd_video_screen == 2'd1) ? 8'd138 : 8'd162;
+`ifdef ENABLE_SUPERPAL
+wire [1:0] hdmi_screen = osd_video_screen;
+`else
+// 3 is SuperPAL, a config saved with such a core falls back to wide here
+wire [1:0] hdmi_screen = (&osd_video_screen) ? 2'd2 : osd_video_screen;
+`endif
 
-`ifdef ENABLE_FLICKER_FIXER
+wire [7:0] hdmi_offset_x = hdmi_screen[1] ? 8'd106 :   // wide and SuperPAL
+                           (hdmi_screen == 2'd1) ? 8'd138 : 8'd162;
+
+`ifdef ENABLE_SUPERPAL
 // SuperPAL (PAL) starts at Amiga line 12, 27 doubled lines above the others
 // (measured with the test picture: 18 cuts the bottom, 20 the top line)
 wire [6:0] hdmi_offset_y = (&osd_video_screen && display_pal) ? 7'd19 : 7'd46;
@@ -1598,7 +1607,7 @@ hdmi #(
     .pal_mode(display_pal),
     .native_timing(native_timing),
     .long_frame(long_frame),
-    .screen_mode(osd_video_screen),
+    .screen_mode(hdmi_screen),
     .interlace(interlace),
     .hsync_in(hs_n),
     .vsync_in(vs_n),

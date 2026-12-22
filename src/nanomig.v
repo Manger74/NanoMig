@@ -134,7 +134,9 @@ module nanomig (
    ,
    // flicker fixer field buffer, see minimig/flickerfix.v
    input	 ff_en,
+`ifdef ENABLE_SUPERPAL
    input	 ff_wide,	 // 800x600 screen: fixed wide PAL timing in Agnus
+`endif
    input	 clk_mem,	 // sdram clock
    output [6:0]	 ff_len,
    output	 ff_rd_req,
@@ -1635,7 +1637,7 @@ uart_port uart_port (
 
 minimig minimig
 (
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	.wide         (ff_wide         ),
 `endif
 	//m68k pins

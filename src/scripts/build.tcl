@@ -11,6 +11,7 @@ if {$argc == 0} {
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
     puts "                        ff        - add the flicker fixer (weave deinterlacer)"
     puts "                        deluxe    - aga + ff with fixed 68020, nanoport and FlashFloppy drive sounds"
+    puts "                        deluxe2   - deluxe without SuperPAL, CPU menu with the 68020 only"
     puts "               tp25k:   aga        - build aga variant"
     puts "               gw5a_25: aga        - build aga variant"
     puts "               all:     nosyn      - generate files only, don't run synthesis"
@@ -304,15 +305,19 @@ if {$dev eq "nano20k"} {
 
     # deluxe option: aga + flicker fixer/SuperPAL, 68020 only, nanoport network
     # card and FlashFloppy style drive sounds, see doc/DELUXE.md
+    # deluxe2 is the same without SuperPAL and with a CPU menu that only lists
+    # the 68020
     set deluxe 0
-    if {[lsearch -exact $options "deluxe"] >= 0} {
+    set deluxe_idx [lsearch -regexp $options {^deluxe2?$}]
+    if {$deluxe_idx >= 0} {
+	set deluxe_name [lindex $options $deluxe_idx]
 	if {[lsearch -exact $options "lcd"] >= 0} {
-	    puts "ERROR option deluxe needs hdmi, it cannot be combined with lcd"
+	    puts "ERROR option $deluxe_name needs hdmi, it cannot be combined with lcd"
 	    exit 1
 	}
-	puts "Building deluxe variant"
+	puts "Building $deluxe_name variant"
 	set deluxe 1
-	set options [lsearch -inline -all -not -regexp $options {^(deluxe|aga|ff)$}]
+	set options [lsearch -inline -all -not -regexp $options {^(deluxe2?|aga|ff)$}]
 	lappend options "aga" "ff"
     }
 
@@ -332,9 +337,11 @@ if {$dev eq "nano20k"} {
 
 	if {$deluxe} {
 	    # hard-wire the 68020, saves logic and removes the CPU menu entry
+	    # or, for deluxe2, reduces it to the 68020
 	    set defines [lsearch -inline -all -not -exact $defines "DISABLE_TG68K_010"]
 	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_TG68K_MENU_NO_010"]
 	    lappend defines "ENABLE_TG68K_020_ONLY"
+	    if {$deluxe_name eq "deluxe2"} { lappend defines "ENABLE_TG68K_MENU_020" }
 	}
 
 	# once tg68k is enabled add its timing constraints. The cpu selection
@@ -404,8 +411,12 @@ if {$dev eq "nano20k"} {
     if {[lsearch -exact $options "ff"] >= 0} {
 	set options [lsearch -inline -all -not -exact $options "ff"]
 	puts "Building flicker fixer variant"
-	append board [expr {$deluxe ? "_deluxe" : "_ff"}]
+	append board [expr {$deluxe ? "_$deluxe_name" : "_ff"}]
 	lappend defines "ENABLE_FLICKER_FIXER"
+	# SuperPAL (Screen menu, 800x600 interlaced) needs the HDMI output
+	if {"ENABLE_HDMI" in $defines && !($deluxe && $deluxe_name eq "deluxe2")} {
+	    lappend defines "ENABLE_SUPERPAL"
+	}
 	# as in the tested SuperPAL builds: no AT modem and the single click
 	# drive sounds, the 020 build has no room left for them
 	set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
@@ -802,10 +813,6 @@ foreach define $defines {
 # the menu then shows "5.5/5MB" instead of "5.5MB".
 if {"ENABLE_FLICKER_FIXER" in $defines} {
     set xml_enable [lsearch -inline -all -not -exact $xml_enable "FASTMEM_5_5MB"]
-    # SuperPAL (Screen menu, 800x600 interlaced) needs the HDMI output
-    if {"ENABLE_HDMI" in $defines} {
-	lappend xml_enable "SUPERPAL"
-    }
 }
 
 # Turbo data needs chipset writes to update cached Chip RAM.

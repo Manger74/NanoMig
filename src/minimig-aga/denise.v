@@ -48,7 +48,7 @@ module denise (
   input  wire           a1k,            // control EHB chipset feature
   input  wire           ecs,            // enables ECS chipset features
   input  wire           aga,            // enables AGA features
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
   input  wire           wide,           // 800x600 screen of the flicker fixer
 `endif
   output wire           hires,
@@ -148,7 +148,7 @@ always @(posedge clk)
 // the counter restarts at 2. There hpos 2..47 counts as DIW 456..501, so
 // DIWSTOP (border, BRDRBLNK) and sprites work right of DIW 455; the sprite
 // data of the previous line is still loaded.
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 wire [8:0] hpos_w = wide && hpos < 9'd48 ? hpos + 9'd454 : hpos;
 `else
 wire [8:0] hpos_w = hpos;

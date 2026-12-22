@@ -97,7 +97,7 @@ module agnus
 	input         bls,             // blitter slowdown
 	input         ntsc,            // chip is NTSC
 	input         a1k,             // enable A1000 OCS features
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	input         wide,            // 800x600 screen of the flicker fixer
 `endif
 	input         ecs,             // enable ECS features
@@ -476,7 +476,7 @@ agnus_beamcounter  bc1
 	.aga(aga),
 	.ecs(ecs),
 	.a1k(a1k),
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	.wide(wide),
 `endif
 	.reg_address_in(reg_address),

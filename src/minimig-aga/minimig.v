@@ -223,7 +223,7 @@ module minimig
 `endif
  
 	input [7:0]   memory_config,
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	input         wide,           // 800x600 screen of the flicker fixer
 `endif
 	input [5:0]   chipset_config,
@@ -500,7 +500,7 @@ agnus AGNUS1
 	.disk_dmas(disk_dmas),
 	.bls(bls),
 	.ntsc(ntsc),
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	.wide(wide),
 `endif
 	.a1k(chipset_config[2]),
@@ -623,7 +623,7 @@ denise DENISE1
 	.cck(cck),
 	.reset(reset),
 	.strhor(strhor_denise),
-`ifdef ENABLE_FLICKER_FIXER
+`ifdef ENABLE_SUPERPAL
 	.wide(wide),
 `endif
 	.reg_address_in(reg_address),
