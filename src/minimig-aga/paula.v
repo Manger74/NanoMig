@@ -100,6 +100,7 @@ module paula
 	output        _wprot,					//disk is write-protected
 	output        index,          // disk index pulse
 	output        fdd_led,				//disk activity LED, active when DMA is on
+	output        fdd_present,			//disk inserted in DF0
 
         // Interface MiSTeryNano sd card interface. This very simple connection allows the core
         // to request sectors from within a OSD selected image file
@@ -282,6 +283,7 @@ paula_floppy pf1
 	.syncint(syncint),
 	.wordsync(adkcon[10]),
 	.fdd_led(fdd_led),
+	.fdd_present(fdd_present),
 	.floppy_drives(floppy_drives),
 	.floppy_wrprot(floppy_wrprot),
 

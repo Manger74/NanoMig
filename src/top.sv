@@ -1008,6 +1008,7 @@ wire [5:0] ide_config = { 5'b10000, osd_ide_enable };
 `endif
    
 wire fdd_step_n;
+wire fdd_present;
 
 `ifndef ENABLE_IDE
 assign led[2] = 1'b0;
@@ -1025,6 +1026,7 @@ nanomig nanomig
  .pwr_led(led[0]),
  .fdd_led(led[1]),
  .fdd_step_n(fdd_step_n),
+ .fdd_present(fdd_present),
 `ifdef ENABLE_IDE
  .hdd_led(led[2]),
 `endif
@@ -1605,7 +1607,17 @@ ELVDS_OBUF tmds_bufds [3:0] (
       
 // ========================= Drive Sounds =========================
 `ifdef ENABLE_DRIVE_SOUNDS
-`ifdef HQ_DRIVE_SOUNDS
+`ifdef FF_DRIVE_SOUNDS
+// FlashFloppy style sounds, takes precedence over HQ_DRIVE_SOUNDS
+drive_sounds_FF #(.CLK_HZ(`PIXEL_CLOCK)) drive_sounds_inst (
+    .clk     (clk_pixel),
+    .enable  (osd_drive_sounds),
+    .hdd_led (led[2]),
+    .fdd_step_n (fdd_step_n),
+    .fdd_present (fdd_present),
+    .buzzer  (buzzer)
+);
+`elsif HQ_DRIVE_SOUNDS
 drive_sounds_hq drive_sounds_inst (
     .clk     (clk_pixel),
     .aclk_tick (aclk_tick),
