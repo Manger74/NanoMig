@@ -11,14 +11,17 @@ USB ethernet adapter (ASIX).
  Roadshow/AmiTCP ── nanoport.device ── Zorro II card (BSRAM) ══SPI══ FPGA Companion ── WiFi / USB ethernet ── router
 ```
 
-Currently enabled in the 68020 build (`tang/nano20k/top_020.sv`,
-`ENABLE_NANOPORT`). The card needs the TG68K (it sits on the fast CPU
-path, not on the chip bus); the CPU type in the OSD can still be
-68000, 68010 or 68020.
+Enabled in the Tang Nano 20k AGA build with HDMI
+(`gw_sh scripts/build.tcl nano20k aga`, IDE project
+`gowin_prj/nanomig_tang_nano20k_aga.gprj`): `scripts/build.tcl` sets
+`ENABLE_NANOPORT` for TG68K builds with the external FPGA Companion and
+leaves out the AT modem (`ENABLE_AT_MODEM`) in that build. The
+card needs the TG68K (it sits on the fast CPU path, not on the chip
+bus); the CPU type in the OSD can still be 68000 or 68020.
 
 ## Installation
 
-1. Flash the core built from `top_020.sv` and a FPGA Companion
+1. Flash the Tang Nano 20k AGA core and a FPGA Companion
    firmware with nanoport support (branch `NANO_PORT`).
 2. Copy `nanoport.device` (built from `amiga/nanoport`, see below) to
    `DEVS:Networks/`.
