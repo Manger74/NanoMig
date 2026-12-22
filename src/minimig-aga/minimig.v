@@ -222,6 +222,9 @@ module minimig
 `endif
  
 	input [7:0]   memory_config,
+`ifdef ENABLE_FLICKER_FIXER
+	input         wide,           // 800x600 screen of the flicker fixer
+`endif
 	input [5:0]   chipset_config,
 	input [3:0]   floppy_config,
 `ifdef ENABLE_IDE
@@ -273,6 +276,10 @@ module minimig
 	input [7:0]   toccata_base,
 	output [15:0] toccata_aud_left,
 	output [15:0] toccata_aud_right,
+`endif
+
+`ifdef ENABLE_NANOPORT
+	input	      ext_int2,    // nanoport network card interrupt (level, INT2/PORTS)
 `endif
  
 `ifdef ENABLE_IDE
@@ -492,6 +499,9 @@ agnus AGNUS1
 	.disk_dmas(disk_dmas),
 	.bls(bls),
 	.ntsc(ntsc),
+`ifdef ENABLE_FLICKER_FIXER
+	.wide(wide),
+`endif
 	.a1k(chipset_config[2]),
 	.ecs(|chipset_config[4:3]),
 	.aga(chipset_config[4]),
@@ -521,9 +531,17 @@ paula PAULA1
 	.strhor(strhor_paula),
 	.vblint(vbl_int),
  `ifdef ENABLE_IDE
+ `ifdef ENABLE_NANOPORT
+	.int2(int2|(ide_fast ? ide_ext_irq : gayle_irq)|ext_int2),
+ `else
 	.int2(int2|(ide_fast ? ide_ext_irq : gayle_irq)),
+ `endif
 `else
+ `ifdef ENABLE_NANOPORT
+	.int2(int2|ext_int2),
+ `else
 	.int2(int2), 
+ `endif
  `endif
 	.int3(int3),
 	.int6(int6 | int6_toccata),
@@ -603,6 +621,9 @@ denise DENISE1
 	.cck(cck),
 	.reset(reset),
 	.strhor(strhor_denise),
+`ifdef ENABLE_FLICKER_FIXER
+	.wide(wide),
+`endif
 	.reg_address_in(reg_address),
 	.data_in(custom_data_in),
 	.chip48(chip48),

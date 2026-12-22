@@ -34,6 +34,9 @@ module agnus_beamcounter
 	input             aga,            
 	input	            ecs,            // ECS enable switch
 	input	            a1k,            // enable A1000 VBL interrupt timing
+`ifdef ENABLE_FLICKER_FIXER
+	input             wide,           // 800x600 screen: fixed wide PAL timing
+`endif
 	input	     [15:0] data_in,        // bus data in
 	output reg [15:0] data_out,       // bus data out
 	input       [8:1] reg_address_in, // register address inputs
@@ -221,18 +224,47 @@ always @ (posedge clk) begin
 	end
 end
 
+// fixed values, in the 800x600 screen of the flicker fixer the whole PAL line
+// lies between two hsyncs: lowres hsync 56..90, hblank 52..96, vblank 0..11.
+// The picture starts at DIW 93, the first pixel of DDF $18 with FMODE 3
+// (graphics.library's AGA limit), and wraps 39 lowres into the next line.
+`ifdef ENABLE_FLICKER_FIXER
+wire [ 8:0] hsstrt_d  = wide ? 9'd56  : HSSTRT_VAL[8:0];
+wire [ 8:0] hsstop_d  = wide ? 9'd90  : HSSTOP_VAL[8:0];
+wire [ 8:0] hcenter_d = wide ? 9'd282 : HCENTER_VAL[8:0];
+wire [ 8:0] hbstrt_d  = wide ? 9'd52  : HBSTRT_VAL[8:0];
+wire [ 8:0] hbstop_d  = wide ? 9'd96  : HBSTOP_VAL[8:0];
+wire [10:0] vbstop_d  = pal ? (wide ? 11'd11 : VBSTOP_PAL_VAL) : VBSTOP_NTSC_VAL;
+`else
+wire [ 8:0] hsstrt_d  = HSSTRT_VAL[8:0];
+wire [ 8:0] hsstop_d  = HSSTOP_VAL[8:0];
+wire [ 8:0] hcenter_d = HCENTER_VAL[8:0];
+wire [ 8:0] hbstrt_d  = HBSTRT_VAL[8:0];
+wire [ 8:0] hbstop_d  = HBSTOP_VAL[8:0];
+wire [10:0] vbstop_d  = pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
+`endif
+
 // programmable display mode values
-wire [ 8:0] htotal  =             varbeamen ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
-wire [ 8:0] hsstrt  = varhsyen && varbeamen ? hsstrt_reg  : HSSTRT_VAL[8:0];
-wire [ 8:0] hsstop  = varhsyen && varbeamen ? hsstop_reg  : HSSTOP_VAL[8:0];
-wire [ 8:0] hcenter = varhsyen && varbeamen ? hcenter_reg : HCENTER_VAL[8:0];
-wire [ 8:0] hbstrt  =             varbeamen ? hbstrt_reg  : HBSTRT_VAL[8:0];
-wire [ 8:0] hbstop  =             varbeamen ? hbstop_reg  : HBSTOP_VAL[8:0];
-wire [10:0] vtotal  =             varbeamen ? vtotal_reg  : pal ? VTOTAL_PAL_VAL : VTOTAL_NTSC_VAL;
-wire [10:0] vsstrt  = varvsyen && varbeamen ? vsstrt_reg  : VSSTRT_VAL[10:0];
-wire [10:0] vsstop  = varvsyen && varbeamen ? vsstop_reg  : VSSTOP_VAL[10:0];
-//wire [10:0] vbstrt  = varvben  && varbeamen ? vbstrt_reg  : VBSTRT_VAL[10:0];
-wire [10:0] vbstop  = varvben  && varbeamen ? vbstop_reg  : pal ? VBSTOP_PAL_VAL : VBSTOP_NTSC_VAL;
+// In the 800x600 screen HDMI needs the PAL frame and the fixed wide timing:
+// graphics.library programs its own values once it sees a programmable
+// monitor (VTOTAL off by one rolled the picture), so ignore them there.
+// harddis_out still follows VARBEAMEN (no hard DDF limits).
+`ifdef ENABLE_FLICKER_FIXER
+wire varbeam = varbeamen && !(wide && pal);
+`else
+wire varbeam = varbeamen;
+`endif
+wire [ 8:0] htotal  =             varbeam ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
+wire [ 8:0] hsstrt  = varhsyen && varbeam ? hsstrt_reg  : hsstrt_d;
+wire [ 8:0] hsstop  = varhsyen && varbeam ? hsstop_reg  : hsstop_d;
+wire [ 8:0] hcenter = varhsyen && varbeam ? hcenter_reg : hcenter_d;
+wire [ 8:0] hbstrt  =             varbeam ? hbstrt_reg  : hbstrt_d;
+wire [ 8:0] hbstop  =             varbeam ? hbstop_reg  : hbstop_d;
+wire [10:0] vtotal  =             varbeam ? vtotal_reg  : pal ? VTOTAL_PAL_VAL : VTOTAL_NTSC_VAL;
+wire [10:0] vsstrt  = varvsyen && varbeam ? vsstrt_reg  : VSSTRT_VAL[10:0];
+wire [10:0] vsstop  = varvsyen && varbeam ? vsstop_reg  : VSSTOP_VAL[10:0];
+//wire [10:0] vbstrt  = varvben  && varbeam ? vbstrt_reg  : VBSTRT_VAL[10:0];
+wire [10:0] vbstop  = varvben  && varbeam ? vbstop_reg  : vbstop_d;
 
 always @(posedge clk)
 	display_pal <= (vtotal != VTOTAL_NTSC_VAL);
@@ -245,7 +277,7 @@ wire [6:0] native_h_offset = hbstop[7:1] - hsstrt[7:1]; // CCKs from HSync to ac
 wire [6:0] native_v_offset = vbstop[6:0] - vsstrt[6:0];   // Lines from sampled VSync to active video
 
 always @(posedge clk)
-	native_timing <= {varbeamen ? htotal[8:1] : 8'd0, vtotal[9:0],
+	native_timing <= {varbeam ? htotal[8:1] : 8'd0, vtotal[9:0],
 	                  native_h_offset, native_v_offset};
 
 assign htotal_out    = htotal;

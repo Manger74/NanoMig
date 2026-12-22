@@ -332,6 +332,16 @@ wire 	   osd_drive_sounds;   	// 0 = disabled, 1 = enabled
 `ifdef ENABLE_LCD
 wire [7:0] osd_lcd_v_pos;       // -20 .. 20 vertical offset for lcd adjustment
 `endif
+`ifdef ENABLE_FLICKER_FIXER
+wire       osd_flicker_fixer;   // 0 = disabled, 1 = enabled
+
+// flicker fixer field buffer jobs between Amber (28MHz) and sdram (85MHz)
+wire [6:0]  ff_len;
+wire        ff_rd_req, ff_rd_ack, ff_wr_req, ff_wr_ack, ff_rb_we;
+wire [16:0] ff_rd_addr, ff_wr_addr;
+wire [9:0]  ff_rd_idx, ff_wr_idx, ff_wb_addr, ff_rb_addr;
+wire [31:0] ff_wb_q, ff_rb_d;
+`endif
 
 `ifdef ENABLE_ROM_LOADER
 wire	   rom_download_in_progress;	
@@ -463,6 +473,15 @@ wire [7:0] hid_data_out;
 wire [7:0] osd_data_out = 8'h55;  // OSD actually has no data output
 wire [7:0] sdc_data_out;
 
+`ifdef ENABLE_NANOPORT
+wire        mcu_net_strobe;
+wire [7:0]  net_data_out;
+wire        net_sck_rd;
+wire [10:0] net_sck_idx;
+wire [7:0]  net_sck_q;
+wire        net_int;
+`endif
+
 mcu_spi mcu (
 	 .clk(clk_28m),
 	 .reset(rst_28m),
@@ -484,6 +503,13 @@ mcu_spi mcu (
      .mcu_hid_din(hid_data_out),
      .mcu_osd_din(osd_data_out),
      .mcu_sdc_din(sdc_data_out)
+`ifdef ENABLE_NANOPORT
+    ,.mcu_net_strobe(mcu_net_strobe),
+     .mcu_net_din(net_data_out),
+     .net_sck_rd(net_sck_rd),
+     .net_sck_idx(net_sck_idx),
+     .net_sck_q(net_sck_q)
+`endif
 );
 
 // decode SPI/MCU data received for human input devices (HID) and
@@ -767,8 +793,15 @@ sysctrl #(
 `ifdef ENABLE_DRIVE_SOUNDS
 	.system_drive_sounds(osd_drive_sounds),
 `endif
+`ifdef ENABLE_FLICKER_FIXER
+	.system_flicker_fixer(osd_flicker_fixer),
+`endif
         .int_out_n(spi_io_intn),
+`ifdef ENABLE_NANOPORT
+        .int_in( { 2'b00, net_int, 1'b0, sdc_int, 1'b0, hid_int, 1'b0 }),
+`else
         .int_in( { 4'b0000, sdc_int, 1'b0, hid_int, 1'b0 }),
+`endif
         .int_ack( int_ack ),
 
 `ifdef ENABLE_AT_MODEM
@@ -1053,6 +1086,19 @@ nanomig nanomig
  .kbd_mouse_type(kbd_mouse_type),  
  .kbd_mouse_data(kbd_mouse_data),
  .keyboard_ack(keyboard_ack),
+
+`ifdef ENABLE_NANOPORT
+ .np_spi_strobe(mcu_net_strobe),
+ .np_spi_start(mcu_start),
+ .np_spi_din(mcu_data_out),
+ .np_spi_dout(net_data_out),
+ .np_mcu_int(net_int),
+ .np_mcu_iack(int_ack[5]),
+ .np_sck(spi_io_clk),
+ .np_sck_rd(net_sck_rd),
+ .np_sck_idx(net_sck_idx),
+ .np_sck_q(net_sck_q),
+`endif
  .joystick0(joystick0),
  .joystick1(joystick1),
 				 
@@ -1097,6 +1143,17 @@ nanomig nanomig
  .fastram_din(fastram_din),
  .fastram_wr(fastram_wr),
  .fastram_ready(fastram_ready)
+`ifdef ENABLE_FLICKER_FIXER
+ ,
+ .ff_en(osd_flicker_fixer),
+ .ff_wide(&osd_video_screen),   // SuperPAL: fixed wide PAL timing in Agnus
+ .clk_mem(clk_85m),
+ .ff_len(ff_len),
+ .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
+ .ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
+ .ff_wb_addr(ff_wb_addr), .ff_wb_q(ff_wb_q),
+ .ff_rb_addr(ff_rb_addr), .ff_rb_d(ff_rb_d), .ff_rb_we(ff_rb_we)
+`endif
 );
 
 wire flash_ready;
@@ -1358,6 +1415,16 @@ sdram #(
 	.p2_cs         ( fastram_sel     ), // cpu/chipset requests read/wrie
 	.p2_we         ( fastram_wr      ),  // cpu/chipset requests write
 	.p2_ack        ( fastram_ready   )
+
+`ifdef ENABLE_FLICKER_FIXER
+	,
+	// flicker fixer field buffer at $700000 (32 bit sdram only)
+	.ff_len(ff_len),
+	.ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
+	.ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
+	.ff_wb_addr(ff_wb_addr), .ff_wb_q(ff_wb_q),
+	.ff_rb_addr(ff_rb_addr), .ff_rb_d(ff_rb_d), .ff_rb_we(ff_rb_we)
+`endif
 );
 
 // run the flash a 85MHz. This is only used at power-up to copy kickstart
@@ -1395,10 +1462,16 @@ flash (
 `ifdef ENABLE_HDMI
 /* -------------------- HDMI video and audio -------------------- */
 
-wire [7:0] hdmi_offset_x = (osd_video_screen == 2'd2) ? 8'd106 :
+wire [7:0] hdmi_offset_x = osd_video_screen[1] ? 8'd106 :   // wide and SuperPAL
                            (osd_video_screen == 2'd1) ? 8'd138 : 8'd162;
 
+`ifdef ENABLE_FLICKER_FIXER
+// SuperPAL (PAL) starts at Amiga line 12, 27 doubled lines above the others
+// (measured with the test picture: 18 cuts the bottom, 20 the top line)
+wire [6:0] hdmi_offset_y = (&osd_video_screen && display_pal) ? 7'd19 : 7'd46;
+`else
 wire [6:0] hdmi_offset_y = 7'd46;
+`endif
 
 // latch audio, so it's stable during 48khz transfer
 reg [15:0] audio_reg [2]; // 16 bit signed audio for HDMI

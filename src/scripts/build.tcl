@@ -9,6 +9,7 @@ if {$argc == 0} {
     puts "       device: nano20k, tp25k, gw5a_25, gw3a_20, mega138kpro, console60k, console138k"
     puts "       options:"
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
+    puts "                        ff        - add the flicker fixer (weave deinterlacer)"
     puts "               tp25k:   aga        - build aga variant"
     puts "               gw5a_25: aga        - build aga variant"
     puts "               all:     nosyn      - generate files only, don't run synthesis"
@@ -360,6 +361,20 @@ if {$dev eq "nano20k"} {
 	# on nano20k only non-lcd cores can use hdmi
 	lappend cst tang/nano20k/nanomig_hdmi.cst
 	lappend sdc tang/nano20k/nanomig_hdmi.sdc
+    }
+
+    # flicker fixer option: weave deinterlacer in Amber with a field buffer
+    # in sdram $700000-$77FFFF, FastRAM is reduced to 5MB and SlowRAM to 1MB
+    # while it is enabled in the menu. See minimig/flickerfix.v
+    if {[lsearch -exact $options "ff"] >= 0} {
+	set options [lsearch -inline -all -not -exact $options "ff"]
+	puts "Building flicker fixer variant"
+	append board "_ff"
+	lappend defines "ENABLE_FLICKER_FIXER"
+	# as in the tested SuperPAL builds: no AT modem and the single click
+	# drive sounds, the 020 build has no room left for them
+	set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
+	set defines [lsearch -inline -all -not -exact $defines "HQ_DRIVE_SOUNDS"]
     }
 
 } elseif {$dev eq "tp25k"} {
@@ -748,6 +763,16 @@ foreach define $defines {
     }
 }
 
+# The flicker fixer field buffer takes the top 0.5MB of the 5.5MB FastRAM,
+# the menu then shows "5.5/5MB" instead of "5.5MB".
+if {"ENABLE_FLICKER_FIXER" in $defines} {
+    set xml_enable [lsearch -inline -all -not -exact $xml_enable "FASTMEM_5_5MB"]
+    # SuperPAL (Screen menu, 800x600 interlaced) needs the HDMI output
+    if {"ENABLE_HDMI" in $defines} {
+	lappend xml_enable "SUPERPAL"
+    }
+}
+
 # Turbo data needs chipset writes to update cached Chip RAM.
 if {"ENABLE_TURBO" in $defines && "CHIPRAM_CACHE" in $defines} {
     lappend xml_enable "TURBO_DATA"
@@ -982,6 +1007,9 @@ add_file_v minimig-aga/minimig_sram_bridge.v
 add_file_v minimig-aga/minimig_syscontrol.v
 add_file_v minimig-aga/userio.v
 add_file_v minimig/Amber.v
+if {[lsearch -exact $defines "ENABLE_FLICKER_FIXER"] >= 0} {
+    add_file_v minimig/flickerfix.v
+}
 
 if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
     # used by AGA
@@ -1056,6 +1084,10 @@ if {[lsearch -exact $defines "ENABLE_DRIVE_SOUNDS"] >= 0} {
     } else {
 	add_file_v misc/drive_sounds_min.v
     }
+}
+
+if {[lsearch -exact $defines "ENABLE_NANOPORT"] >= 0} {
+    add_file_v misc/nanoport.v
 }
 
 add_file_v misc/uart_port.v

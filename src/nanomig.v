@@ -59,6 +59,20 @@ module nanomig (
    // explicit ACK after consuming keyboard event
    output	 keyboard_ack,
 
+`ifdef ENABLE_NANOPORT
+   // nanoport network card <-> FPGA Companion (SPI target 5)
+   input	 np_spi_strobe,
+   input	 np_spi_start,
+   input [7:0]	 np_spi_din,
+   output [7:0]	 np_spi_dout,
+   output	 np_mcu_int,
+   input	 np_mcu_iack,
+   input	 np_sck,
+   input	 np_sck_rd,
+   input [10:0]	 np_sck_idx,
+   output [7:0]	 np_sck_q,
+`endif
+
    // UART/RS232 for e.g. DiagROM or MIDI
    output	 uart_tx,
    input	 uart_rx,
@@ -114,6 +128,28 @@ module nanomig (
    output [15:0] fastram_din,
    output	 fastram_wr,
    input	 fastram_ready
+
+`ifdef ENABLE_FLICKER_FIXER
+   ,
+   // flicker fixer field buffer, see minimig/flickerfix.v
+   input	 ff_en,
+   input	 ff_wide,	 // 800x600 screen: fixed wide PAL timing in Agnus
+   input	 clk_mem,	 // sdram clock
+   output [6:0]	 ff_len,
+   output	 ff_rd_req,
+   output [16:0] ff_rd_addr,
+   output [9:0]	 ff_rd_idx,
+   input	 ff_rd_ack,
+   output	 ff_wr_req,
+   output [16:0] ff_wr_addr,
+   output [9:0]	 ff_wr_idx,
+   input	 ff_wr_ack,
+   input [9:0]	 ff_wb_addr,
+   output [31:0] ff_wb_q,
+   input [9:0]	 ff_rb_addr,
+   input [31:0]	 ff_rb_d,
+   input	 ff_rb_we
+`endif
 ); 
 `ifndef GATEMATE
  `ifndef LATTICE
@@ -217,9 +253,18 @@ wire	    ovl;
    
 wire [1:0] cpucfg = cpu_config; // CPU-Type: 00 = 68000, 01 = 68010, 11 = 68020
 wire [1:0] chipram_config = memory_config[1:0];
+`ifdef ENABLE_FLICKER_FIXER
+wire ff_on;   // flicker fixer on/off as of the last reset, see cpu_wrapper
+`endif
 `ifndef ENABLE_RAM32
 // steal 1.5MiB SlowRAM when FastRAM is set to 2'b11
-wire [1:0] slowram_config = (fastram_config[1:0] != 2'b11 ? memory_config[3:2] : 2'b00);
+`ifdef ENABLE_FLICKER_FIXER
+// SlowRAM 1.5MiB would reach into the flicker fixer buffer, limit to 1MiB
+wire [1:0] slowram_req    = { memory_config[3], memory_config[2] & ~(memory_config[3] & ff_on) };
+`else
+wire [1:0] slowram_req    = memory_config[3:2];
+`endif
+wire [1:0] slowram_config = (fastram_config[1:0] != 2'b11 ? slowram_req : 2'b00);
 `else
 wire [1:0] slowram_config = memory_config[3:2];
 `endif
@@ -288,6 +333,41 @@ always @(posedge clk_sys) begin
 end
 `endif
 
+`ifdef ENABLE_NANOPORT
+// ----------------------- nanoport network card -----------------------
+wire        np_req;
+wire [15:0] np_dout;
+wire        np_ready;
+wire        np_int2;
+
+nanoport nanoport (
+	.clk       ( clk_sys                    ),
+	.reset     ( ~cpu_rst | ~cpu_nrst_out   ),
+
+	.cpu_req   ( np_req                     ),
+	.cpu_we    ( cpu_state == 2'd3          ),
+	.cpu_addr  ( ram_addr[15:1]             ),
+	.cpu_uds_n ( ram_uds                    ),
+	.cpu_lds_n ( ram_lds                    ),
+	.cpu_din   ( ram_din                    ),
+	.cpu_dout  ( np_dout                    ),
+	.cpu_ack   ( np_ready                   ),
+	.int2      ( np_int2                    ),
+
+	.spi_strobe( np_spi_strobe              ),
+	.spi_start ( np_spi_start               ),
+	.spi_din   ( np_spi_din                 ),
+	.spi_dout  ( np_spi_dout                ),
+	.mcu_int   ( np_mcu_int                 ),
+	.mcu_iack  ( np_mcu_iack                ),
+
+	.sck       ( np_sck                     ),
+	.sck_rd    ( np_sck_rd                  ),
+	.sck_idx   ( np_sck_idx                 ),
+	.sck_q     ( np_sck_q                   )
+);
+`endif
+
 cpu_wrapper cpu_wrapper
 (
 	.reset        (cpu_rst         ),
@@ -310,6 +390,10 @@ cpu_wrapper cpu_wrapper
 	.cpucfg       (cpucfg          ),
 	.turbocfg     (turbocfg        ),
 	.fastramcfg   (fastram_config  ),
+`ifdef ENABLE_FLICKER_FIXER
+	.ff_en        (ff_en           ),
+	.ff_on        (ff_on           ),
+`endif
 	.chipramcfg   (chipram_config  ),
 	.slowramcfg   (slowram_config  ),
 	.bootrom      (1'b0            ),
@@ -322,6 +406,12 @@ cpu_wrapper cpu_wrapper
 	.ramdin       (ram_din         ),
 	.ramready     (ram_ready       ),
 	.ramshared    (                ),
+
+`ifdef ENABLE_NANOPORT
+	.np_req       (np_req          ),
+	.np_dout      (np_dout         ),
+	.np_ready     (np_ready        ),
+`endif
 
 	//custom CPU signals
 	.cpustate     (cpu_state       ),
@@ -1544,6 +1634,9 @@ uart_port uart_port (
 
 minimig minimig
 (
+`ifdef ENABLE_FLICKER_FIXER
+	.wide         (ff_wide         ),
+`endif
 	//m68k pins
 	.cpu_address  (chip_addr        ), // M68K address bus
 	.cpu_data     (chip_dout        ), // M68K data bus
@@ -1653,6 +1746,10 @@ minimig minimig
 	//user i/o
 	.cpucfg       (cpucfg ), // CPU config
 
+`ifdef ENABLE_NANOPORT
+	.ext_int2     ( np_int2         ),
+`endif
+
 `ifdef ENABLE_IDE
 	.hdd_led      ( hdd_led         ),
 	.ide_fast     (                 ),
@@ -1698,6 +1795,14 @@ Amber AMBER
 	.blue_out(b),		        //blue component video out
 	._hsync_out(hs),		//horizontal synchronisation out
 	._vsync_out(vs)			//vertical synchronisation out
+`ifdef ENABLE_FLICKER_FIXER
+	,
+	.ff_en(ff_on), .ff_len(ff_len),
+	.ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
+	.ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
+	.clk_mem(clk_mem), .ff_wb_addr(ff_wb_addr), .ff_wb_q(ff_wb_q),
+	.ff_rb_addr(ff_rb_addr), .ff_rb_d(ff_rb_d), .ff_rb_we(ff_rb_we)
+`endif
  );
     
 endmodule
