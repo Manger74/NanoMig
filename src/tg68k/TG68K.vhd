@@ -74,6 +74,7 @@ COMPONENT TG68KdotC_Kernel
    );
    port(
       CPU            : in std_logic_vector(1 downto 0):="01";  -- 00->68000  01->68010  11->68020
+      cpu030         : in std_logic;
       clk            : in std_logic;
       nReset         : in std_logic:='1';    --low active
       clkena_in      : in std_logic:='1';
@@ -153,6 +154,7 @@ cpu1: TG68KdotC_Kernel
    )
    PORT MAP(
       CPU => CPU,                -- : in std_logic_vector(1 downto 0):="01";  -- 00->68000  01->68010  11->68020
+      cpu030 => '0',             -- : in std_logic;
       clk => CLK,                -- : in std_logic;
       nReset => cpu1reset,       -- : in std_logic:='1';       --low active
       clkena_in => clkena,       -- : in std_logic:='1';

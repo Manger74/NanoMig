@@ -131,7 +131,7 @@ entity TG68KdotC_Kernel is
 		berr						: in std_logic;
 --		CPU						: in std_logic_vector(1 downto 0):="00";  -- 00->68000  01->68010  11->68020(only some parts - yet)
 		CPU						: in std_logic_vector(1 downto 0);
-		cpu030					: in std_logic := '0';	-- with CPU="11": 68EC030 CACR model
+		cpu030					: in std_logic;	-- with CPU="11": 68EC030. No default value, see above: Gowin drops the connection
 		addr_out					: out std_logic_vector(31 downto 0);
 		data_write				: out std_logic_vector(15 downto 0);
 		nWr						: out std_logic;
@@ -1537,7 +1537,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
-		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr, cpu030, rte_cnt)
+		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr, cpu030, movec_isp, rte_cnt)
 	BEGIN
 		TG68_PC_brw <= '0';	
 		setstate <= "00";
