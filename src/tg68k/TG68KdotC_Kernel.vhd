@@ -131,7 +131,7 @@ entity TG68KdotC_Kernel is
 		berr						: in std_logic;
 --		CPU						: in std_logic_vector(1 downto 0):="00";  -- 00->68000  01->68010  11->68020(only some parts - yet)
 		CPU						: in std_logic_vector(1 downto 0);
-		cpu030					: in std_logic := '0';	-- with CPU="11": 68EC030 CACR model
+		cpu030					: in std_logic;	-- with CPU="11": 68EC030. No default value, see above: Gowin drops the connection
 		addr_out					: out std_logic_vector(31 downto 0);
 		data_write				: out std_logic_vector(15 downto 0);
 		nWr						: out std_logic;
