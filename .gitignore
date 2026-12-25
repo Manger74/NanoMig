@@ -12,3 +12,5 @@ impl/temp/**
 impl/pnr/**
 
 src/misc/amiga_xml.hex
+sim/rtc/tb_rtc
+sim/rtc/minimig_rtc.v

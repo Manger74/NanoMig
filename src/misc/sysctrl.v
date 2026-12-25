@@ -108,6 +108,7 @@ initial $readmemh("amiga_xml.hex", amiga_xml);
 
 `ifdef ENABLE_RTC
 reg [7:0] rtc_cmd;
+wire [2:0] rtc_index = state[2:0] - 3'd2;
 `endif
 
 `ifdef ENABLE_AT_MODEM
@@ -404,7 +405,7 @@ always @(posedge clk) begin
                   if(rtc_cmd == 8'd0) begin
 		     // byte 1 is the flags field (data source, dst), currently unused
                      if(state >= 4'd2) begin
-			static logic [2:0] rtc_index = state-3'd2;
+			// byte 2..7: year, month, day, hour, minute, second
 			rtc <= { !rtc[11], rtc_index, data_in };
 		     end
 		  end
