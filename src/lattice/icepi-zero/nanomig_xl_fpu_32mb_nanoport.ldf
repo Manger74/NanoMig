@@ -12,6 +12,9 @@
         <Source name="top.sv" type="Verilog" type_short="Verilog">
             <Options VerilogStandard="System Verilog" top_module="top"/>
         </Source>
+        <Source name="spi_glitch_filter.v" type="Verilog" type_short="Verilog">
+            <Options/>
+        </Source>
         <Source name="../../nanomig.v" type="Verilog" type_short="Verilog">
             <Options/>
         </Source>

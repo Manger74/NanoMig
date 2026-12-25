@@ -82,16 +82,18 @@ wire [5:0] js1 = gpio[11:6];
 wire spi_dir;
 wire spi_irqn;
 assign {gpio[25:24], gpio[18], gpio[22:21]} = { 3'bzzz, spi_irqn, spi_dir };
-wire spi_csn  = gpio[18];
 wire spi_dat  = gpio[25];
 
 `ifdef NO_FILTER
-wire spi_sclk = gpio[24];  // no filter
+wire spi_csn  = gpio[18];  // no filter
+wire spi_sclk = gpio[24];
 `else
-// filter companion SPI clock
-wire [15:0] spi_sclk_D = { spi_sclk_D[14:0], gpio[24] } /* synthesis syn_keep=1 */ /* synthesis syn_dont_touch=1 */;
-wire spi_sclk = ( spi_sclk && spi_sclk_D != 16'h0000) ||
-                (!spi_sclk && spi_sclk_D == 16'hffff) /* synthesis syn_keep=1 */ /* synthesis syn_dont_touch=1 */;
+// Filter companion SPI clock and select. Both act asynchronously in mcu_spi,
+// a short pulse on either of them shifts all following bits.
+wire spi_csn;
+wire spi_sclk;
+spi_glitch_filter spi_csn_filter  ( .in(gpio[18]), .out(spi_csn)  );
+spi_glitch_filter spi_sclk_filter ( .in(gpio[24]), .out(spi_sclk) );
 `endif
 
 // physcial dsub9 joystick & mouse port 1 and 2
