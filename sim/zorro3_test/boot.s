@@ -1,6 +1,9 @@
 | Zorro III test rom. Result block at $7f00, board list at $7000
  .globl _start
  .equ RES,0x7f04
+ .equ Z2RAM,0x7f24      | number of zorro 2 ram boards
+ .equ NPCARD,0x7f28     | number of nanoport cards
+ .equ NP,0x00e90000
 _start: .word 0x1111,0x4ef9
  .long 0xf80030,0xf80008
  .org 0x30
@@ -24,6 +27,8 @@ _start: .word 0x1111,0x4ef9
  move.w #0x3bf,%d0
 3: clr.l (%a0)+
  dbra %d0,3b
+ clr.l Z2RAM
+ clr.l NPCARD
  move.l #0xffffffff,RES
 | ---- autoconfig -----------------------------------------------------------
  move.l #1,RES+4
@@ -59,9 +64,17 @@ cfg: moveq #0,%d2
  and.b #0xc0,%d0
  cmp.b #0x80,%d0
  beq z3
+ btst #5,%d3            | zorro 2 without memory: the nanoport
+ beq z2io
+ addq.l #1,Z2RAM
  move.l #0x00200000,24(%a3)
  move.b #0x00,0x4a(%a2)
  move.b #0x20,0x48(%a2)
+ bra next
+z2io: move.l #NP,24(%a3)
+ addq.l #1,NPCARD
+ move.b #0x90,0x4a(%a2)
+ move.b #0xe9,0x48(%a2)
  bra next
 z3: move.w %d6,24(%a3)
  move.b #0x00,0x48(%a2)
@@ -92,6 +105,101 @@ cfgend: move.l %d7,0x7f18
  move.l (%a0),%d0
  bsr check
 nound:
+| ---- nanoport card, the test bench sends every frame back ------------------
+.ifdef NANOPORT
+ move.l #7,RES+4
+ lea NPCARD,%a0
+ move.l (%a0),%d0
+ moveq #1,%d1
+ bsr check
+ lea NP+0xc000,%a5
+ move.l %a5,%a0
+ moveq #0,%d0
+ move.w (%a5),%d0
+ move.l #0x4e50,%d1     | ID
+ bsr check
+ move.w 0x16(%a5),%d0
+ move.l #0x2101,%d1     | VERSION
+ bsr check
+ move.w #0x81,0xc(%a5)  | online, empty rings
+ move.w #1,0xa(%a5)     | int2 while frames are pending
+ move.w #0x7fff,0xdff09c
+ moveq #0,%d2           | frame count, uses all slots of both rings
+npframe: move.l %d2,%d0
+ and.w #1,%d0
+ lsl.w #8,%d0
+ lsl.w #3,%d0
+ lea NP+0x8000,%a1
+ add.w %d0,%a1
+ move.w #1514,(%a1)+
+ move.w #0x1234,(%a1)+
+ move.w #377,%d1        | (1514-2)/4-1
+ move.l %d2,%d0
+ add.l #0x89abcdef,%d0
+1: move.l %d0,(%a1)+
+ rol.l #3,%d0
+ addq.l #1,%d0
+ dbra %d1,1b
+ move.w #0,8(%a5)       | TXGO
+ move.l #200000,%d1
+2: subq.l #1,%d1
+ beq 3f
+ move.w 2(%a5),%d0
+ and.w #0xf,%d0
+ beq 2b
+3: move.l %a5,%a0
+ moveq #0,%d0
+ move.w 2(%a5),%d0
+ and.w #0x400f,%d0
+ move.l #0x4001,%d1     | online, one frame pending
+ bsr check
+ moveq #0,%d0
+ move.w 0xdff01e,%d0
+ and.w #8,%d0
+ moveq #8,%d1           | INT2 at paula
+ bsr check
+ move.l %d2,%d0
+ and.w #3,%d0
+ lsl.w #8,%d0
+ lsl.w #3,%d0
+ lea NP,%a0
+ add.w %d0,%a0
+ move.l (%a0)+,%d0
+ move.l #(1514<<16)+0x1234,%d1
+ bsr check
+ move.w #377,%d5
+ move.l %d2,%d1
+ add.l #0x89abcdef,%d1
+4: move.l (%a0),%d0
+ bsr check
+ addq.l #4,%a0
+ rol.l #3,%d1
+ addq.l #1,%d1
+ dbra %d5,4b
+ move.w #0,6(%a5)       | RXACK
+ addq.l #1,%d2
+ cmp.l #9,%d2
+ bne npframe
+ moveq #0,%d0
+ move.w 2(%a5),%d0
+ move.l #0x4020,%d1     | all TX slots free, nothing pending
+ bsr check
+ move.w #0,0xa(%a5)
+| the same offset in the zorro 3 board is ram and not the card
+ cmp.w #0x4000,%d6
+ beq 5f
+ lea 0x40000000+NP+0xc000,%a0
+ move.l #0x13572468,(%a0)
+ move.l (%a0),%d0
+ move.l #0x13572468,%d1
+ bsr check
+5:
+.else
+ lea NPCARD,%a0
+ move.l (%a0),%d0
+ moveq #0,%d1
+ bsr check
+.endif
 | ---- address uniqueness over all ram --------------------------------------
  move.l #3,RES+4
  bsr romsum
@@ -108,8 +216,8 @@ rgn: move.l (%a4)+,%a0
  beq rgn
 1: cmp.l #0x00200004,%a0
  bne 1f
- cmp.l #0xc0,0x7000     | only with zorro 2 board (type $e0)
- bcs rgn
+ tst.l Z2RAM            | only with zorro 2 ram board
+ beq rgn
 1: move.l %a0,%d1
  not.l %d1
  ror.l #7,%d1

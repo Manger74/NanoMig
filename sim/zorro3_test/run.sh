@@ -4,6 +4,8 @@
 # chain like expansion.library does, then checks that every ram area has its
 # own memory cells, that nothing answers outside the boards, misaligned
 # accesses across the boards, code and stack in Zorro III ram and fpu operands.
+# The nanoport network card sits in the same autoconfig chain. Frames are sent
+# through it and back. NANOPORT=0 tests the core without the card.
 #
 # needs: verilator, ghdl, m68k-linux-gnu binutils
 set -e
@@ -13,7 +15,16 @@ O=${O:-obj}
 mkdir -p $O
 O=$(cd $O && pwd)
 
-m68k-linux-gnu-as -m68020 -m68881 --defsym FPU=1 boot.s -o $O/boot.o
+P=$S/lattice/icepi-zero/nanomig_xl_fpu_32mb_nanoport.ldf
+NPAS="--defsym NANOPORT=1"
+NPV=-DENABLE_NANOPORT
+if [ "$NANOPORT" = 0 ]; then
+  P=$S/lattice/icepi-zero/nanomig_xl_fpu_32mb.ldf
+  NPAS=
+  NPV=
+fi
+
+m68k-linux-gnu-as -m68020 -m68881 --defsym FPU=1 $NPAS boot.s -o $O/boot.o
 m68k-linux-gnu-ld -Ttext=0xf80000 $O/boot.o -o $O/boot.elf
 m68k-linux-gnu-objcopy -O binary -j .text $O/boot.elf $O/boot.bin
 
@@ -23,13 +34,12 @@ ghdl --synth --latches --std=08 -fsynopsys --workdir=$O -gSR_Read=2 -gVBR_Stackf
   -e TG68KdotC_Kernel > $O/tg68k.v 2> $O/ghdl.log
 
 # minimig and fpu sources as listed in the diamond project
-P=$S/lattice/icepi-zero/nanomig_xl_fpu_32mb.ldf
 F=$(grep -o 'Source name="\.\./\.\./[^"]*' $P | sed 's#.*="../../#../../src/#' |
-  grep -E '/(nanomig\.v|minimig/|minimig-aga/|m68881/|tg68k/tg68k_fpu)')
+  grep -E '/(nanomig\.v|minimig/|minimig-aga/|m68881/|tg68k/tg68k_fpu|misc/nanoport)')
 verilator --cc --exe --build -O3 -CFLAGS -O2 -j 4 --Mdir $O/v --top-module tb \
   -Wno-fatal -Wno-lint -Wno-style -Wno-LATCH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-BLKANDNBLK \
   --no-timing --x-assign fast -DINFER_DPRAM -DENABLE_TG68K -DENABLE_AGA -DENABLE_RAM32 \
-  -DENABLE_CACHE -DCHIPRAM_CACHE -DENABLE_FPU -DENABLE_IDE -DENABLE_TURBO -DENABLE_Z3 -DENABLE_Z3_32MB \
+  -DENABLE_CACHE -DCHIPRAM_CACHE -DENABLE_FPU -DENABLE_IDE -DENABLE_TURBO -DENABLE_Z3 -DENABLE_Z3_32MB $NPV \
   -I$S/minimig-aga -I$S/m68881 tb.sv $S/misc/sdram.sv $F $S/minimig-aga/dpram_be_1024x16.v \
   $O/tg68k.v $PWD/main.cpp > $O/verilator.log 2>&1 || { grep -i -A4 error $O/verilator.log; exit 1; }
 

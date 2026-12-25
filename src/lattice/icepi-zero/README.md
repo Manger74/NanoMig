@@ -77,3 +77,10 @@ plus 20MB Zorro III, with slow ram disabled.
 The 28MHz clock only just meets timing. Always check the timing report and, if needed, repeat
 place and route with other placement seeds. With Diamond 3.14 one out of 11
 seeds (`-t 4`, 28.7MHz) met timing.
+
+### NanoPort network card
+
+`nanomig_xl_fpu_32mb_nanoport.ldf` (headless: `pnmainc build_xl_fpu_32mb_nanoport.tcl`) is the same
+core with the [NanoPort](../../../doc/NANOPORT.md) network card. The card needs a FPGA Companion
+firmware with nanoport support and works with all CPU settings. It is configured as a Zorro II I/O
+board in front of the memory boards and does not reduce the available memory.

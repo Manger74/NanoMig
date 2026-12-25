@@ -24,6 +24,10 @@ module tb(input clk85, input clk28, input reset, input por, input rst_n, input [
 `ifdef ENABLE_Z3
   .cpu32(cpu32),
 `endif
+`ifdef ENABLE_NANOPORT
+  .np_spi_strobe(np_strobe),.np_spi_start(np_start),.np_spi_din(np_din),.np_spi_dout(),.np_mcu_int(np_int),.np_mcu_iack(np_iack),
+  .np_sck(clk28),.np_sck_rd(np_rd),.np_sck_idx(np_cnt[13:3]),.np_sck_q(np_q),
+`endif
   .floppy_config(4'd0),.video_config(4'd0),
 `ifdef ENABLE_TURBO
   .turbo_config(turbo),
@@ -37,4 +41,18 @@ module tb(input clk85, input clk28, input reset, input por, input rst_n, input [
   .clk(clk85),.reset_n(rst_n),.ready(ready),.sync(clk7_en),.refresh(refr),.din(rd),.dout(rq),.dout48(c48),.addr(ra[22:1]),.ds({bhe,ble}),
   .cs(!oe_n|!we_n),.we(!we_n && ra[22:19]!=4'hf),.p2_din(fdi),.p2_dout(fdo),.p2_dout48(fd48),.p2_addr(fa),.p2_ds({fuds,flds}),.p2_cs(fsel),.p2_we(fwr),.p2_ack(frdy));
  sdr16 chip(.clk(clk85),.dq(dq),.addr(a),.dqm(dqm),.ba(ba),.cs_n(cs),.ras_n(ras),.cas_n(cas),.we_n(we));
+`ifdef ENABLE_NANOPORT
+ // stands in for the companion: every queued tx frame is copied into the next
+ // rx slot (RX_PUT, one byte every 8 clocks) and released (TX_DONE)
+ wire np_int; wire [7:0] np_q; reg np_strobe,np_start,np_iack,np_rd; reg [7:0] np_din; reg [13:0] np_cnt; reg [1:0] np_st;
+ wire np_pending=nanomig.nanoport.tx_used!=0;
+ always @(posedge clk28) begin np_strobe<=0;np_start<=0;np_iack<=np_int;np_rd<=0;
+  if(por) begin np_st<=0;np_cnt<=0;end else case(np_st)
+   0: if(np_pending) begin np_strobe<=1;np_start<=1;np_din<=8'd1;np_cnt<=0;np_st<=1;end
+   1: begin np_cnt<=np_cnt+1; np_rd<=np_cnt[2:0]==1;
+       if(np_cnt[2:0]==6) begin np_strobe<=1;np_din<=np_q; if(np_cnt[13:3]==1515) np_st<=2;end end
+   2: begin np_strobe<=1;np_start<=1;np_din<=8'd3;np_cnt<=0;np_st<=3;end
+   3: begin np_cnt<=np_cnt+1; if(np_cnt==7) np_st<=0;end
+  endcase end
+`endif
 endmodule

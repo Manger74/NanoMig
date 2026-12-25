@@ -360,6 +360,14 @@ if {$dev eq "nano20k"} {
 	# on nano20k only non-lcd cores can use hdmi
 	lappend cst tang/nano20k/nanomig_hdmi.cst
 	lappend sdc tang/nano20k/nanomig_hdmi.sdc
+
+	# nanoport network card, needs the TG68K and the external FPGA
+	# Companion (SPI target 5), see doc/NANOPORT.md
+	if {[lsearch -exact $defines "ENABLE_TG68K"] >= 0} {
+	    lappend defines "ENABLE_NANOPORT"
+	    # no AT modem next to the network card, leaves room in the FPGA
+	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
+	}
     }
 
 } elseif {$dev eq "tp25k"} {
@@ -1066,6 +1074,10 @@ if {[lsearch -exact $defines "ENABLE_DRIVE_SOUNDS"] >= 0} {
     } else {
 	add_file_v misc/drive_sounds_min.v
     }
+}
+
+if {[lsearch -exact $defines "ENABLE_NANOPORT"] >= 0} {
+    add_file_v misc/nanoport.v
 }
 
 add_file_v misc/uart_port.v
