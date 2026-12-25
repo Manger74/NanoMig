@@ -134,7 +134,9 @@ module nanomig (
    input [47:0]	 fastram_dout48, // upper 48 bits of a 64 bit aligned read (cache line fill)
    output [15:0] fastram_din,
    output	 fastram_wr,
-   input	 fastram_ready
+   input	 fastram_ready,
+
+   output	 cfg_stale	 // cpu/ram config changed without reset
 ); 
 `ifndef GATEMATE
  `ifndef LATTICE
@@ -394,7 +396,8 @@ cpu_wrapper cpu_wrapper
 	.cpustate     (cpu_state       ),
 	.cpu_clkena   (cpu_clkena      ),
 	.cacr         (cpu_cacr        ),
-	.nmi_addr     (cpu_nmi_addr    )
+	.nmi_addr     (cpu_nmi_addr    ),
+	.cfg_stale    (cfg_stale       )
 );
 
 `ifdef ENABLE_CACHE

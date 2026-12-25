@@ -12,6 +12,9 @@
         <Source name="spi_glitch_filter.v" type="Verilog" type_short="Verilog">
             <Options/>
         </Source>
+        <Source name="../../misc/cfg_watch.v" type="Verilog" type_short="Verilog">
+            <Options/>
+        </Source>
         <Source name="../../nanomig.v" type="Verilog" type_short="Verilog">
             <Options/>
         </Source>

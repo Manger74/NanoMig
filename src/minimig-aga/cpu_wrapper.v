@@ -104,6 +104,7 @@ module cpu_wrapper
 	input		  np_ready,
 `endif
 
+	output reg	  cfg_stale,  // values latched in reset differ from the current inputs
 	output		  cpu_clkena  // the tg68k advances on this enable (bus handshake consumption)
 );
 
@@ -181,6 +182,12 @@ always @(posedge clk) begin
         cpu32_d      <= cpu32;
 `endif
     end
+
+    cfg_stale <= (fastramcfg_d != fastramcfg) || (chipramcfg_d != chipramcfg) ||
+`ifdef ENABLE_Z3
+                 (cpu32_d != cpu32) ||
+`endif
+                 (slowramcfg_d != slowramcfg);
 end
 
 // NanoMig: only the real $f8xxxx kickstart range is served from sdram in

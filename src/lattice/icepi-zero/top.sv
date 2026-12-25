@@ -183,6 +183,16 @@ wire       osd_stereo_mix;      // 0=off, 1=on
 
 wire	   rom_download_in_progress;
 
+// request a reset if the cpu/ram config arrived after the Amiga has been started
+wire cfg_stale;
+wire cfg_reset;
+cfg_watch cfg_watch (
+    .clk(clk_28m),
+    .reset(rst_28m),
+    .stale(cfg_stale),
+    .reset_req(cfg_reset)
+);
+
 // this is the reset that goes into the nanomig itself
 reg nanomig_reset = 1;
 
@@ -190,7 +200,7 @@ always @(posedge clk_28m, posedge rst_28m) begin
     if (rst_28m)
         nanomig_reset <= 1'b1;
     else
-        nanomig_reset <= !rom_done || !reset_n || osd_reset || kbd_reset || rom_download_in_progress;
+        nanomig_reset <= !rom_done || !reset_n || osd_reset || kbd_reset || cfg_reset || rom_download_in_progress;
 end
 
 // connect to ws2812 led
@@ -700,6 +710,7 @@ nanomig nanomig
  .memory_config(memory_config),
  .fastram_config(fastram_config),
  .cpu_config(cpu_config),
+ .cfg_stale(cfg_stale),
 `ifdef ENABLE_Z3
  .cpu32(osd_cpu32),
 `endif
