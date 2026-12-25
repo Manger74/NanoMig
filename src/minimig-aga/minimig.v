@@ -900,134 +900,32 @@ minimig_syscontrol CONTROL1
 
 `ifdef ENABLE_RTC
 
-reg [3:0] rtc_reg_0;  // seconds ones
-reg [3:0] rtc_reg_1;  // seconds tens
-reg [3:0] rtc_reg_2;  // minutes ones
-reg [3:0] rtc_reg_3;  // minutes tens
-reg [3:0] rtc_reg_4;  // hours ones
-reg [3:0] rtc_reg_5;  // hours tens
-reg [3:0] rtc_reg_6;  // days ones
-reg [3:0] rtc_reg_7;  // days tens
-reg [3:0] rtc_reg_8;  // months ones
-reg [3:0] rtc_reg_9;  // months tens
-reg [3:0] rtc_reg_A;  // years ones
-reg [3:0] rtc_reg_B;  // years tens
-reg [3:0] rtc_reg_C;  // weekday
+// registers of the clock chip, four bits each: seconds, minutes, hours, days,
+// months, years (ones, tens) and weekday
+wire [51:0] rtc_regs;
+minimig_rtc minimig_rtc (
+	.clk(clk),
+	.rtc(rtc),
+	.regs(rtc_regs)
+);
 
 wire [15:0] rtc_out = !(sel_rtc && cpu_rd)?16'h0000:{12'h000, 
-	   (cpu_address_out[5:2] == 4'h0)?rtc_reg_0:
-	   (cpu_address_out[5:2] == 4'h1)?rtc_reg_1:
-	   (cpu_address_out[5:2] == 4'h2)?rtc_reg_2:
-	   (cpu_address_out[5:2] == 4'h3)?rtc_reg_3:
-	   (cpu_address_out[5:2] == 4'h4)?rtc_reg_4:
-	   (cpu_address_out[5:2] == 4'h5)?rtc_reg_5:
-	   (cpu_address_out[5:2] == 4'h6)?rtc_reg_6:
-	   (cpu_address_out[5:2] == 4'h7)?rtc_reg_7:
-	   (cpu_address_out[5:2] == 4'h8)?rtc_reg_8:
-	   (cpu_address_out[5:2] == 4'h9)?rtc_reg_9:
-	   (cpu_address_out[5:2] == 4'ha)?rtc_reg_A:
-	   (cpu_address_out[5:2] == 4'hb)?rtc_reg_B:					   
-	   (cpu_address_out[5:2] == 4'hc)?rtc_reg_C:	   
+	   (cpu_address_out[5:2] == 4'h0)?rtc_regs[3:0]:
+	   (cpu_address_out[5:2] == 4'h1)?rtc_regs[7:4]:
+	   (cpu_address_out[5:2] == 4'h2)?rtc_regs[11:8]:
+	   (cpu_address_out[5:2] == 4'h3)?rtc_regs[15:12]:
+	   (cpu_address_out[5:2] == 4'h4)?rtc_regs[19:16]:
+	   (cpu_address_out[5:2] == 4'h5)?rtc_regs[23:20]:
+	   (cpu_address_out[5:2] == 4'h6)?rtc_regs[27:24]:
+	   (cpu_address_out[5:2] == 4'h7)?rtc_regs[31:28]:
+	   (cpu_address_out[5:2] == 4'h8)?rtc_regs[35:32]:
+	   (cpu_address_out[5:2] == 4'h9)?rtc_regs[39:36]:
+	   (cpu_address_out[5:2] == 4'ha)?rtc_regs[43:40]:
+	   (cpu_address_out[5:2] == 4'hb)?rtc_regs[47:44]:					   
+	   (cpu_address_out[5:2] == 4'hc)?rtc_regs[51:48]:	   
 	   (cpu_address_out[5:2] == 4'hd)?4'h0:
 	   (cpu_address_out[5:2] == 4'he)?4'h0:
 	   4'h4 };
-
-// hours, minutes and seconds are just BCD encoded. But months and days need preprocessing
-// and the years ten digit can be > 9 which the bcd encoder already handles
-wire [7:0] b2c_in = 
-	   (rtc[10:8] == 3'd1)?(rtc[7:0]+1):      // months 0..11 -> 1..12
-	   (rtc[10:8] == 3'd2)?{3'd0,rtc[4:0]}:   // days excl. weekday bits
-	   rtc[7:0];                              // h/m/s
-
-reg [7:0] bcd;  // 2 BCD digits: {tens, ones}
-
-// 8 bit to 2*4 digit double dabble algorithm. The add-5 step
-// is omitted for the tens digit, allowing for the "digits" 10,11,...
-// which is needed for years > 99
-always @(*) begin
-   integer i;   
-   bcd = 8'h00;     // clear result      
-   for (i = 7; i >= 0; i = i - 1) begin
-      // "add 3" step: if any BCD digit >= 5, add 3 to it
-      if (bcd[3:0] >= 5) bcd[3:0] = bcd[3:0] + 4'd3;  // ones
-      // shift-left one bit, bringing in the next binary bit
-      bcd = {bcd[6:0], b2c_in[i]};
-   end
-end
-   
-always @(posedge clk) begin
-   static reg old_flg = 1'b0;
-   reg [31:0] cnt;
-
-   // check if new value is being provided externally
-   old_flg <= rtc[11];
-   if(old_flg ^ rtc[11]) begin
-      if(rtc[10:8] == 3'd0) { rtc_reg_B, rtc_reg_A } <= bcd;  // years
-      if(rtc[10:8] == 3'd1) { rtc_reg_9, rtc_reg_8 } <= bcd;  // months
-      if(rtc[10:8] == 3'd2) { rtc_reg_7, rtc_reg_6 } <= bcd;  // days
-      if(rtc[10:8] == 3'd3) { rtc_reg_5, rtc_reg_4 } <= bcd;  // hours
-      if(rtc[10:8] == 3'd4) { rtc_reg_3, rtc_reg_2 } <= bcd;  // minutes
-      if(rtc[10:8] == 3'd5) { rtc_reg_1, rtc_reg_0 } <= bcd;  // seconds
-
-      // weekday is encoded in 3 msb of day
-      if(rtc[10:8] == 3'd2) rtc_reg_C <= { 1'b0, rtc[7:5] };  // weekday
-   end
-   else if(cnt < 32'd28375159) cnt <= cnt + 32'd1;
-   else begin
-      cnt <= 32'd0;
-
-      // the following chain increases the bcd encoded time and
-      // date registers by one second
-      
-      // advance the ones of seconds
-      if(rtc_reg_0 < 9) 
-	rtc_reg_0 <= rtc_reg_0 + 4'd1;
-      else begin
-	 // seconds ones rollover
-	 rtc_reg_0 <= 4'h0;	 
-	 // advance the tens of seconds		   
-	 if(rtc_reg_1 < 5) 
-	   rtc_reg_1 <= rtc_reg_1 + 4'd1;
-	 else begin
-	    // seconds rollover
-	    rtc_reg_1 <= 4'h0;
-	    // advance the ones of minutes
-	    if(rtc_reg_2 < 9) 
-	      rtc_reg_2 <= rtc_reg_2 + 4'd1;
-	    else begin
-	       // minutes ones rollover
-	       rtc_reg_2 <= 4'h0;	 
-	       // advance the tens of minutes
-	       if(rtc_reg_2 < 5) 
-		 rtc_reg_2 <= rtc_reg_2 + 4'd1;
-	       else begin
-		  // minutes rollover
-		  rtc_reg_2 <= 4'h0;
-		  // advance the ones of hours
-		  if(rtc_reg_3 < 9) 
-		    rtc_reg_3 <= rtc_reg_3 + 4'd1;
-		  else begin
-		     // hours ones rollover
-		     rtc_reg_3 <= 4'h0;	 
-		     // advance the tens of hours
-		     if(rtc_reg_4 < 5) 
-		       rtc_reg_4 <= rtc_reg_4 + 4'd1;
-		     else begin
-			// hours rollover
-			rtc_reg_4 <= 4'h0;
-
-			// TODO: Expand this to days, months and years ...
-			// But with NTP as the signal source this is less important
-			// as the periodic updates from NTP will update all
-			// registers.			
-		     end
-		  end
-	       end
-	    end
-	 end
-      end
-   end
-end
 `endif
 
 // Toccata soundcard
@@ -1113,4 +1011,135 @@ endmodule
  `ifndef LATTICE
   `default_nettype wire
  `endif
+`endif
+
+
+`ifdef ENABLE_RTC
+// Real time clock. Is set by the MCU (e.g. from NTP) and then keeps running
+// on its own, including the calendar.
+module minimig_rtc #(
+	parameter CLK_FREQUENCY = 28_333_333   // the 28MHz clock of all boards using the rtc
+) (
+	input wire        clk,
+	input wire [11:0] rtc,   // toggle bit, 3 bit index, 8 bit data
+	output wire [51:0] regs   // 13 digits: s, s10, m, m10, h, h10, d, d10, mon, mon10, y, y10, weekday
+);
+
+// 1.1.1978, a sunday, until the time is set. This is what the Amiga uses
+// without a clock
+reg [3:0] sec0  = 4'd0, sec1  = 4'd0;
+reg [3:0] min0  = 4'd0, min1  = 4'd0;
+reg [3:0] hour0 = 4'd0, hour1 = 4'd0;
+reg [3:0] day0  = 4'd1, day1  = 4'd0;
+reg [3:0] mon0  = 4'd1, mon1  = 4'd0;
+reg [3:0] year0 = 4'd8, year1 = 4'd7;   // since 1900, tens are > 9 from 2000 on
+reg [3:0] wday  = 4'd0;
+
+assign regs = { wday, year1, year0, mon1, mon0, day1, day0,
+		hour1, hour0, min1, min0, sec1, sec0 };
+
+// hours, minutes and seconds are just BCD encoded. But months and days need preprocessing
+// and the years ten digit can be > 9 which the bcd encoder already handles
+wire [7:0] b2c_in =
+	   (rtc[10:8] == 3'd1)?(rtc[7:0]+8'd1):   // months 0..11 -> 1..12
+	   (rtc[10:8] == 3'd2)?{3'd0,rtc[4:0]}:   // days excl. weekday bits
+	   rtc[7:0];                              // years/h/m/s
+
+// 8 bit to 2*4 digit double dabble algorithm. The add-3 step
+// is omitted for the tens digit, allowing for the "digits" 10,11,...
+// which is needed for years > 99
+reg [7:0] bcd;  // 2 BCD digits: {tens, ones}
+integer i;
+always @(*) begin
+   bcd = 8'h00;
+   for (i = 7; i >= 0; i = i - 1) begin
+      if (bcd[3:0] >= 5) bcd[3:0] = bcd[3:0] + 4'd3;
+      bcd = {bcd[6:0], b2c_in[i]};
+   end
+end
+
+// leap year: 10*year1 + year0 is a multiple of four, good for 1901 to 2059
+wire leap = !year0[0] && (year0[1] == year1[0]);
+wire [7:0] days =
+	   ({mon1,mon0} == 8'h02)?(leap?8'h29:8'h28):
+	   ({mon1,mon0} == 8'h04 || {mon1,mon0} == 8'h06 ||
+	    {mon1,mon0} == 8'h09 || {mon1,mon0} == 8'h11)?8'h30:
+	   8'h31;
+
+reg        old_flg = 1'b0;
+reg [24:0] cnt     = 25'd0;
+
+always @(posedge clk) begin
+   // check if new value is being provided externally
+   old_flg <= rtc[11];
+   if(old_flg != rtc[11]) begin
+      case(rtc[10:8])
+	3'd0: { year1, year0 } <= bcd;
+	3'd1: { mon1,  mon0  } <= bcd;
+	3'd2: begin
+	   { day1,  day0  } <= bcd;
+	   wday <= { 1'b0, rtc[7:5] };  // weekday is encoded in 3 msb of day
+	end
+	3'd3: { hour1, hour0 } <= bcd;
+	3'd4: { min1,  min0  } <= bcd;
+	3'd5: { sec1,  sec0  } <= bcd;
+	default: ;
+      endcase
+      cnt <= 25'd0;
+   end
+   else if(cnt != CLK_FREQUENCY-1) cnt <= cnt + 25'd1;
+   else begin
+      cnt <= 25'd0;
+
+      // advance by one second
+      sec0 <= sec0 + 4'd1;
+      if(sec0 >= 4'd9) begin
+	 sec0 <= 4'd0;
+	 sec1 <= sec1 + 4'd1;
+	 if(sec1 >= 4'd5) begin
+	    sec1 <= 4'd0;
+	    min0 <= min0 + 4'd1;
+	    if(min0 >= 4'd9) begin
+	       min0 <= 4'd0;
+	       min1 <= min1 + 4'd1;
+	       if(min1 >= 4'd5) begin
+		  min1 <= 4'd0;
+		  hour0 <= hour0 + 4'd1;
+		  if(hour0 == 4'd9) begin
+		     hour0 <= 4'd0;
+		     hour1 <= hour1 + 4'd1;
+		  end
+		  if({hour1,hour0} >= 8'h23) begin
+		     { hour1, hour0 } <= 8'h00;
+		     wday <= (wday >= 4'd6)?4'd0:(wday + 4'd1);
+		     day0 <= day0 + 4'd1;
+		     if(day0 == 4'd9) begin
+			day0 <= 4'd0;
+			day1 <= day1 + 4'd1;
+		     end
+		     if({day1,day0} >= days) begin
+			{ day1, day0 } <= 8'h01;
+			mon0 <= mon0 + 4'd1;
+			if(mon0 == 4'd9) begin
+			   mon0 <= 4'd0;
+			   mon1 <= mon1 + 4'd1;
+			end
+			if({mon1,mon0} >= 8'h12) begin
+			   { mon1, mon0 } <= 8'h01;
+			   year0 <= year0 + 4'd1;
+			   if(year0 == 4'd9) begin
+			      year0 <= 4'd0;
+			      year1 <= year1 + 4'd1;
+			   end
+			end
+		     end
+		  end
+	       end
+	    end
+	 end
+      end
+   end
+end
+
+endmodule
 `endif
