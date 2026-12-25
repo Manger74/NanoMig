@@ -149,8 +149,9 @@ wire cpu_rst_n;
 `ifdef LATTICE
 // The cpu reset has several hundred loads and the Lattice tools route it on
 // the primary clock network. It is active from the end of the configuration
-// on. The buffers of that network apparently only start to pass a signal
-// once it has been low, so the loads would not see the first reset at all.
+// on. The buffers of that network seem to pass a signal only once it has
+// been low, so the loads did not see the first reset at all. Tested on the
+// Icepi-Zero XL: with this edge the first start has the right config.
 // The cpu/ram config latched during reset was thus missing after power up.
 // Release the reset for two clocks during power on reset to get the edge.
 // This is too short for the TG68K (four clocks reset synchronizer) to start.
