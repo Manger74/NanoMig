@@ -6,7 +6,8 @@
 
     The delay line is built from instantiated LUT4 primitives. Written as a
     plain vector the synthesis merges all stages into a single net, even with
-    syn_keep, and the filter silently vanishes.
+    syn_keep, and the filter silently vanishes. nomerge keeps Map from removing
+    the pass-through LUTs again. Check the .mrp for "optimized away" after changes.
 
     The output only changes once the input, the middle and the end of the
     delay line agree and otherwise keeps its value. Pulses shorter than the
@@ -24,7 +25,7 @@ module spi_glitch_filter #(
   output out
 );
 
-wire [STAGES:0] d /* synthesis syn_keep=1 */;
+wire [STAGES:0] d /* synthesis syn_keep=1 nomerge="on" */;
 assign d[0] = in;
 
 genvar i;
@@ -38,7 +39,7 @@ endgenerate
 
 // A,B,C = taps, D = output: set if all taps are 1, clear if all are 0
 //   D=0: only ABC=111 -> 8'h80,  D=1: all but ABC=000 -> 8'hFE
-wire q /* synthesis syn_keep=1 */;
+wire q /* synthesis syn_keep=1 nomerge="on" */;
 LUT4 #(.init(16'hFE80)) hold (.A(d[0]), .B(d[STAGES/2]), .C(d[STAGES]), .D(q), .Z(q))
   /* synthesis syn_noprune=1 */;
 
