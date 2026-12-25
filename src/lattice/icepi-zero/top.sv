@@ -495,6 +495,10 @@ hid hid (
         .joystick1(hid_joy1)
 );
 
+`ifdef ENABLE_RTC
+wire [11:0] rtc;                // rtc/time data
+`endif
+
 sysctrl #(
 `ifdef ENABLE_AGA
         .AGA(1)
@@ -539,6 +543,10 @@ sysctrl #(
         .int_in( { 4'b0000, sdc_int, 1'b0, hid_int, 1'b0 }),
 `endif
         .int_ack( int_ack ),
+
+`ifdef ENABLE_RTC
+        .rtc(rtc),
+`endif
 
         .buttons( {!user_n, !reset_n} ),
         .leds(),
@@ -734,6 +742,11 @@ nanomig nanomig
  .r(red),
  .g(green),
  .b(blue),
+
+`ifdef ENABLE_RTC
+ // real time clock (from ntp)
+ .rtc(rtc),
+`endif
 
  .audio_left(audio_left),
  .audio_right(audio_right),

@@ -8,6 +8,7 @@
 `define ENABLE_Z3        // 32 bit 68020 mode with 4MB Zorro III fast ram
 `define ENABLE_Z3_32MB   // another 16MB Zorro III fast ram, uses all 32MB sdram
 `define ENABLE_NANOPORT  // SANA-II network card via the FPGA Companion
+`define ENABLE_RTC       // real time clock, set by the FPGA Companion (NTP)
 
 // OSD menu with the additional "68020 32bit" cpu
 `define AMIGA_XML_HEX "amiga_xl_32mb_xml.hex"

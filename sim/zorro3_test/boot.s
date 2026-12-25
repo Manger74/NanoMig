@@ -105,6 +105,35 @@ cfgend: move.l %d7,0x7f18
  move.l (%a0),%d0
  bsr check
 nound:
+| ---- real time clock, 25.12.2026 21:38 as set by the test bench ------------
+.ifdef RTC
+ move.l #8,RES+4
+ lea 0xdc000b,%a0       | minutes to weekday, one digit every four bytes
+ moveq #0,%d0
+ moveq #7,%d2
+1: lsl.l #4,%d0
+ move.b (%a0),%d3
+ and.l #0xf,%d3
+ or.l %d3,%d0
+ addq.l #4,%a0
+ dbra %d2,1b
+ move.l #0x83125221,%d1
+ bsr check
+ moveq #0,%d0
+ moveq #2,%d2
+1: lsl.l #4,%d0
+ move.b (%a0),%d3
+ and.l #0xf,%d3
+ or.l %d3,%d0
+ addq.l #4,%a0
+ dbra %d2,1b
+ move.l #0x6c5,%d1
+ bsr check
+ moveq #0,%d0
+ move.b 0xdc003f,%d0
+ moveq #4,%d1           | 24 hour mode
+ bsr check
+.endif
 | ---- nanoport card, the test bench sends every frame back ------------------
 .ifdef NANOPORT
  move.l #7,RES+4

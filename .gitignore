@@ -13,3 +13,5 @@ impl/pnr/**
 
 src/misc/amiga_xml.hex
 sim/zorro3_test/obj
+sim/rtc/tb_rtc
+sim/rtc/minimig_rtc.v

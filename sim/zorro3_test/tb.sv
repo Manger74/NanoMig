@@ -25,7 +25,15 @@ module tb(input clk85, input clk28, input reset, input por, input rst_n, input [
  cfg_watch #(.DELAY_BITS(12),.PULSE_BITS(8)) cfg_watch(.clk(clk28),.reset(por),.stale(stale),.reset_req(wreset));
  assign running=nanomig.cpu_rst;
  reg wresetD; always @(posedge clk28) begin if(por&&nanomig.cpu_rst)edges<=edges+1; wresetD<=wreset; if(por)resets<=0; else if(wreset&!wresetD)resets<=resets+1; end
+`ifdef ENABLE_RTC
+ // time as delivered by sysctrl: year, month, day + weekday, hour, minute, second
+ reg [11:0] rtc=0; reg [7:0] rtc_cnt=0; wire [47:0] rtc_time={8'd126,8'd11,3'd5,5'd25,8'd21,8'd38,8'd0};
+ always @(posedge clk28) if(!por&&rtc_cnt!=96) begin rtc_cnt<=rtc_cnt+1; if(rtc_cnt[3:0]==0) rtc<={!rtc[11],rtc_cnt[6:4],rtc_time[8*(5-rtc_cnt[6:4])+:8]};end
+`endif
  nanomig nanomig(.clk_sys(clk28),.reset(reset|wreset),.cfg_stale(stale),.por(por),.clk7_en(clk7_en),.memory_config(8'b00001111),.fastram_config({1'b0,fast}),.cpu_config(cpu),.chipset_config(6'b001100),
+`ifdef ENABLE_RTC
+  .rtc(rtc),
+`endif
 `ifdef ENABLE_Z3
   .cpu32(cpu32),
 `endif

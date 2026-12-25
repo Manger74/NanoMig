@@ -5,7 +5,8 @@
 # own memory cells, that nothing answers outside the boards, misaligned
 # accesses across the boards, code and stack in Zorro III ram and fpu operands.
 # The nanoport network card sits in the same autoconfig chain. Frames are sent
-# through it and back. NANOPORT=0 tests the core without the card.
+# through it and back. The real time clock is set and read by the cpu.
+# NANOPORT=0 tests the core without the card and the clock.
 #
 # needs: verilator, ghdl, m68k-linux-gnu binutils
 set -e
@@ -16,8 +17,8 @@ mkdir -p $O
 O=$(cd $O && pwd)
 
 P=$S/lattice/icepi-zero/nanomig_xl_fpu_32mb_nanoport.ldf
-NPAS="--defsym NANOPORT=1"
-NPV=-DENABLE_NANOPORT
+NPAS="--defsym NANOPORT=1 --defsym RTC=1"
+NPV="-DENABLE_NANOPORT -DENABLE_RTC"
 if [ "$NANOPORT" = 0 ]; then
   P=$S/lattice/icepi-zero/nanomig_xl_fpu_32mb.ldf
   NPAS=
