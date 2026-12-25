@@ -12,7 +12,7 @@ module sdr16(input clk, inout [15:0] dq, input [12:0] addr, input [1:0] dqm, ba,
    default:; endcase end
  assign dq=v1?d1:16'hzzzz;
 endmodule
-module tb(input clk85, input clk28, input reset, input por, input rst_n, input [2:0] turbo, input cpu32, input [1:0] fast, input [1:0] cpu, output ready, output running, output reg [3:0] resets);
+module tb(input clk85, input clk28, input reset, input por, input rst_n, input [2:0] turbo, input cpu32, input [1:0] fast, input [1:0] cpu, output ready, output running, output reg [3:0] resets, output reg [3:0] edges);
  wire clk7_en; wire [23:1] ra; wire [15:0] rd,rq; wire bhe,ble,we_n,oe_n,refr; wire [47:0] c48;
 `ifdef ENABLE_Z3_32MB
  localparam W=24;
@@ -22,9 +22,9 @@ module tb(input clk85, input clk28, input reset, input por, input rst_n, input [
  wire fsel,flds,fuds,fwr,frdy; wire [W:1] fa; wire [15:0] fdi,fdo; wire [47:0] fd48;
  // the core resets itself when the config arrives after the start (short delays here)
  wire stale,wreset;
- cfg_watch #(.DELAY_BITS(12),.PULSE_BITS(8),.FIRST_BITS(13)) cfg_watch(.clk(clk28),.reset(por),.running(!(reset|wreset)),.stale(stale),.reset_req(wreset));
+ cfg_watch #(.DELAY_BITS(12),.PULSE_BITS(8)) cfg_watch(.clk(clk28),.reset(por),.stale(stale),.reset_req(wreset));
  assign running=nanomig.cpu_rst;
- reg wresetD; always @(posedge clk28) begin wresetD<=wreset; if(por)resets<=0; else if(wreset&!wresetD)resets<=resets+1; end
+ reg wresetD; always @(posedge clk28) begin if(por&&nanomig.cpu_rst)edges<=edges+1; wresetD<=wreset; if(por)resets<=0; else if(wreset&!wresetD)resets<=resets+1; end
  nanomig nanomig(.clk_sys(clk28),.reset(reset|wreset),.cfg_stale(stale),.por(por),.clk7_en(clk7_en),.memory_config(8'b00001111),.fastram_config({1'b0,fast}),.cpu_config(cpu),.chipset_config(6'b001100),
 `ifdef ENABLE_Z3
   .cpu32(cpu32),

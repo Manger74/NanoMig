@@ -144,7 +144,26 @@ module nanomig (
  `endif
 `endif
    
-wire cpu_rst;
+wire cpu_rst_n;
+
+`ifdef LATTICE
+// The cpu reset has several hundred loads and the Lattice tools route it on
+// the primary clock network. It is active from the end of the configuration
+// on. The buffers of that network apparently only start to pass a signal
+// once it has been low, so the loads would not see the first reset at all.
+// The cpu/ram config latched during reset was thus missing after power up.
+// Release the reset for two clocks during power on reset to get the edge.
+// This is too short for the TG68K (four clocks reset synchronizer) to start.
+reg [3:0] rst_edge_cnt = 4'd0;
+reg       rst_edge = 1'b0;
+always @(posedge clk_sys) begin
+   if (!(&rst_edge_cnt)) rst_edge_cnt <= rst_edge_cnt + 4'd1;
+   rst_edge <= por && (rst_edge_cnt[3:1] == 3'd4);
+end
+wire cpu_rst = cpu_rst_n | rst_edge;
+`else
+wire cpu_rst = cpu_rst_n;
+`endif
 wire [15:0] ram_din;
 
 reg reset_d;
@@ -1669,7 +1688,7 @@ minimig minimig
 	._cpu_lds     (chip_lds         ), // M68K lower data strobe
 	.cpu_r_w      (chip_rw          ), // M68K read / write
 	._cpu_dtack   (chip_dtack       ), // M68K data acknowledge
-	._cpu_reset   (cpu_rst          ), // M68K reset
+	._cpu_reset   (cpu_rst_n        ), // M68K reset
 	._cpu_reset_in(cpu_nrst_out     ), // M68K reset out
 	.nmi_addr     (cpu_nmi_addr     ), // M68K NMI address
 	.ovr          (                 ), // M68K NMI address decoding override

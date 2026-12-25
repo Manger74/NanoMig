@@ -184,19 +184,18 @@ wire       osd_stereo_mix;      // 0=off, 1=on
 wire	   rom_download_in_progress;
 
 // request a reset if the cpu/ram config arrived after the Amiga has been started
-// and a second start after power up
-reg  nanomig_reset = 1;
 wire cfg_stale;
 wire cfg_reset;
 cfg_watch cfg_watch (
     .clk(clk_28m),
     .reset(rst_28m),
-    .running(!nanomig_reset),
     .stale(cfg_stale),
     .reset_req(cfg_reset)
 );
 
 // this is the reset that goes into the nanomig itself
+reg nanomig_reset = 1;
+
 always @(posedge clk_28m, posedge rst_28m) begin
     if (rst_28m)
         nanomig_reset <= 1'b1;

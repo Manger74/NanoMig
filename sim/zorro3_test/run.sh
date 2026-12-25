@@ -39,7 +39,7 @@ F=$(grep -o 'Source name="\.\./\.\./[^"]*' $P | sed 's#.*="../../#../../src/#' |
 verilator --cc --exe --build -O3 -CFLAGS -O2 -j 4 --Mdir $O/v --top-module tb \
   -Wno-fatal -Wno-lint -Wno-style -Wno-LATCH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-BLKANDNBLK \
   --no-timing --x-assign fast -DINFER_DPRAM -DENABLE_TG68K -DENABLE_AGA -DENABLE_RAM32 \
-  -DENABLE_CACHE -DCHIPRAM_CACHE -DENABLE_FPU -DENABLE_IDE -DENABLE_TURBO -DENABLE_Z3 -DENABLE_Z3_32MB $NPV \
+  -DENABLE_CACHE -DCHIPRAM_CACHE -DENABLE_FPU -DENABLE_IDE -DENABLE_TURBO -DENABLE_Z3 -DENABLE_Z3_32MB -DLATTICE $NPV \
   -I$S/minimig-aga -I$S/m68881 tb.sv $S/misc/sdram.sv $S/misc/cfg_watch.v $F $S/minimig-aga/dpram_be_1024x16.v \
   $O/tg68k.v $PWD/main.cpp > $O/verilator.log 2>&1 || { grep -i -A4 error $O/verilator.log; exit 1; }
 
