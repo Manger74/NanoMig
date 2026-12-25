@@ -29,6 +29,13 @@
 //                      writing [7]=1 empties both rings
 //   $C010-$C014 R MAC  station address set by the Companion
 //   $C016 R  VERSION   [15:12] log2 RX slots, [11:8] log2 TX slots, [7:0] 1
+//   $C018 R  CONFIG    [15:14] cpu, [13:12] 32 bit mode, [11:8] fast ram,
+//                      [7:4] chip ram, [3:0] slow ram, each requested value
+//                      followed by the one latched during reset
+//   $C01A R  RESETS    [15:12] Amiga starts since power up, [11:8] RESET
+//                      instructions, [7:4] late config changes, [3:0] 1
+//   $C01C R  CONFIG at the first start after power up
+//   $C01E R  CONFIG at the end of the previous run
 //
 // SPI target 5, first byte after the target id is the sub command:
 //   0 STATUS  reply (one byte delayed): $A0|flags, rx free|rx tail<<4,
@@ -62,6 +69,7 @@ module nanoport #(
   output [15:0]	    cpu_dout,
   output reg	    cpu_ack,
   output	    int2,
+  input [63:0]	    diag,          // core diagnosis, read only
 
   // MCU, clk domain
   input		    spi_strobe,
@@ -150,6 +158,10 @@ always @(posedge clk) begin
     4'h9:    regq <= mac[31:16];
     4'ha:    regq <= mac[15:0];
     4'hb:    regq <= { RXB4, TXB4, 8'h01 };
+    4'hc:    regq <= diag[63:48];
+    4'hd:    regq <= diag[47:32];
+    4'he:    regq <= diag[31:16];
+    4'hf:    regq <= diag[15:0];
     default: regq <= 16'h0000;
   endcase
 end

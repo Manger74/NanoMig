@@ -104,6 +104,7 @@ module cpu_wrapper
 	input		  np_ready,
 `endif
 
+	output [15:0]	  cfg_diag,   // requested and latched config, see nanoport.v
 	output reg	  cfg_stale,  // values latched in reset differ from the current inputs
 	output		  cpu_clkena  // the tg68k advances on this enable (bus handshake consumption)
 );
@@ -189,6 +190,15 @@ always @(posedge clk) begin
 `endif
                  (slowramcfg_d != slowramcfg);
 end
+
+assign cfg_diag = { cpucfg,
+`ifdef ENABLE_Z3
+                    cpu32, cpu32_d,
+`else
+                    2'b00,
+`endif
+                    fastramcfg[1:0], fastramcfg_d[1:0], chipramcfg, chipramcfg_d,
+                    slowramcfg, slowramcfg_d };
 
 // NanoMig: only the real $f8xxxx kickstart range is served from sdram in
 // turbo kick mode. The $e0xxxx extended rom area of the MiSTer mapping is

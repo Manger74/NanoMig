@@ -2,7 +2,7 @@
 module tb2;
 reg clk=0; always #17.5 clk=~clk;
 reg reset=1; reg req=0, we=0; reg [15:1] addr=0; reg [15:0] wd=0; wire [15:0] rd; wire ack;
-nanoport np(.clk(clk),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(1'b0),.cpu_lds_n(1'b0),
+nanoport np(.clk(clk),.diag(64'd0),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(1'b0),.cpu_lds_n(1'b0),
  .cpu_din(wd),.cpu_dout(rd),.cpu_ack(ack),.int2(),.spi_strobe(1'b0),.spi_start(1'b0),.spi_din(8'd0),
  .spi_dout(),.mcu_int(),.mcu_iack(1'b0),.sck(1'b0),.sck_rd(1'b0),.sck_idx(11'd0),.sck_q());
 integer i, nack=0, err=0;

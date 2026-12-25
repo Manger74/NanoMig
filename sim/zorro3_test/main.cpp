@@ -20,5 +20,6 @@ int main(int c,char**v){ std::ifstream i(v[1],std::ios::binary); std::vector<uin
  printf("args turbo=%s cpu32=%s fast=%s cpu=%s cacr=%d%s: %s clk28=%ld\n",v[2],v[3],v[4],v[5],cacr,late?" late":"",m[0x7f00/2]==0x1234?"done":"TIMEOUT",n/3);
  printf(" result=%08x (0=ok) stage=%x addr=%08x got=%08x exp=%08x boards=%x\n",W(0x7f04),W(0x7f08),W(0x7f0c),W(0x7f10),W(0x7f14),W(0x7f18));
  for(uint32_t b=0;b<W(0x7f18)&&b<6;b++){printf("  board: ");for(int k=0;k<8;k++)printf("%08x ",W(0x7000+b*32+k*4));puts("");}
- if(t->healed!=late){puts(late?" no reset after the late config":" unexpected reset");return 1;}
+ printf(" starts by the core: %d\n",t->resets);
+ if(t->resets!=(late?2:1)){puts(" wrong number of resets");return 1;}
  return m[0x7f00/2]!=0x1234||W(0x7f04);}

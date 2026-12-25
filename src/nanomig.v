@@ -311,12 +311,44 @@ always @(posedge clk_sys) begin
 end
 `endif
 
+wire [15:0] cfg_diag;   // requested and latched cpu/ram config
+
 `ifdef ENABLE_NANOPORT
 // ----------------------- nanoport network card -----------------------
 wire        np_req;
 wire [15:0] np_dout;
 wire        np_ready;
 wire        np_int2;
+
+// Diagnosis of the cpu/ram config: values at the first start after power up,
+// values of the previous run and how often the Amiga has been reset
+reg [15:0] diag_first, diag_prev, diag_run;
+reg [3:0]  diag_resets, diag_cpu_resets, diag_stale;
+reg        diag_started;
+always @(posedge clk_sys) begin
+   reg rst_d, nrst_d, stale_d;
+   rst_d   <= cpu_rst;
+   nrst_d  <= cpu_nrst_out;
+   stale_d <= cfg_stale && cpu_rst;
+   if (por) begin
+      { diag_first, diag_prev, diag_run } <= 48'd0;
+      { diag_resets, diag_cpu_resets, diag_stale } <= 12'd0;
+      diag_started <= 1'b0;
+      rst_d <= 1'b0;
+   end else begin
+      if (cpu_rst && rst_d) diag_run <= cfg_diag;
+      if (cpu_rst && !rst_d) begin
+         diag_started <= 1'b1;
+         if (!diag_started) diag_first <= cfg_diag;
+         if (!(&diag_resets)) diag_resets <= diag_resets + 4'd1;
+      end
+      if (!cpu_rst && rst_d) diag_prev <= diag_run;
+      if (cpu_rst && !cpu_nrst_out && nrst_d && !(&diag_cpu_resets))
+         diag_cpu_resets <= diag_cpu_resets + 4'd1;
+      if (cfg_stale && cpu_rst && !stale_d && !(&diag_stale))
+         diag_stale <= diag_stale + 4'd1;
+   end
+end
 
 nanoport nanoport (
 	.clk       ( clk_sys                    ),
@@ -331,6 +363,7 @@ nanoport nanoport (
 	.cpu_dout  ( np_dout                    ),
 	.cpu_ack   ( np_ready                   ),
 	.int2      ( np_int2                    ),
+	.diag      ( { cfg_diag, diag_resets, diag_cpu_resets, diag_stale, 4'd1, diag_first, diag_prev } ),
 
 	.spi_strobe( np_spi_strobe              ),
 	.spi_start ( np_spi_start               ),
@@ -397,6 +430,7 @@ cpu_wrapper cpu_wrapper
 	.cpu_clkena   (cpu_clkena      ),
 	.cacr         (cpu_cacr        ),
 	.nmi_addr     (cpu_nmi_addr    ),
+	.cfg_diag     (cfg_diag        ),
 	.cfg_stale    (cfg_stale       )
 );
 

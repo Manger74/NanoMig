@@ -15,7 +15,7 @@ mcu_spi spi(.clk(clk),.reset(reset),.spi_io_ss(ss),.spi_io_clk(sck),.spi_io_din(
 // cpu
 reg req=0, we=0; reg [15:1] addr=0; reg uds=1, lds=1; reg [15:0] wd=0; wire [15:0] rd; wire ack; wire int2, mint;
 reg iack=0;
-nanoport np(.clk(clk),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(uds),.cpu_lds_n(lds),
+nanoport np(.clk(clk),.diag(64'd0),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(uds),.cpu_lds_n(lds),
  .cpu_din(wd),.cpu_dout(rd),.cpu_ack(ack),.int2(int2),.spi_strobe(net_s),.spi_start(start),.spi_din(dout),
  .spi_dout(net_din),.mcu_int(mint),.mcu_iack(iack),.sck(sck),.sck_rd(sck_rd),.sck_idx(sck_idx),.sck_q(sck_q));
 

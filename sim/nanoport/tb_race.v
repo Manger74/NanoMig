@@ -5,7 +5,7 @@ module tb_race;
 reg clk=0; always #17.5 clk=~clk;
 reg reset=1, req=0, we=0; reg [15:1] addr=0; reg [15:0] wd=0;
 reg strobe=0, start=0; reg [7:0] din=0;
-nanoport np(.clk(clk),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(1'b0),.cpu_lds_n(1'b0),
+nanoport np(.clk(clk),.diag(64'd0),.reset(reset),.cpu_req(req),.cpu_we(we),.cpu_addr(addr),.cpu_uds_n(1'b0),.cpu_lds_n(1'b0),
  .cpu_din(wd),.cpu_dout(),.cpu_ack(),.int2(),.spi_strobe(strobe),.spi_start(start),.spi_din(din),
  .spi_dout(),.mcu_int(),.mcu_iack(1'b0),.sck(1'b0),.sck_rd(1'b0),.sck_idx(11'd0),.sck_q());
 integer i, err=0;
