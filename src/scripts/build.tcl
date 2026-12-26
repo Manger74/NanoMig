@@ -298,6 +298,9 @@ if {$dev eq "nano20k"} {
 
     set dev_path "tang/nano20k"
 
+    # the 28MHz clock of this board is 27MHz * 19/6 / 3, used by the rtc
+    lappend defines "CLK28_FREQUENCY 28500000"
+
     # ====================== parse options =============================
 
     # AGA option
@@ -371,6 +374,11 @@ if {$dev eq "nano20k"} {
 	    lappend defines "ENABLE_NANOPORT"
 	    # no AT modem next to the network card, leaves room in the FPGA
 	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
+	}
+
+	# real time clock, set by the FPGA Companion via NTP
+	if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
+	    lappend defines "ENABLE_RTC"
 	}
     }
 

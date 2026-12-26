@@ -999,7 +999,11 @@ endmodule
 // Real time clock. Is set by the MCU (e.g. from NTP) and then keeps running
 // on its own, including the calendar.
 module minimig_rtc #(
-	parameter CLK_FREQUENCY = 28_333_333   // the 28MHz clock of all boards using the rtc
+`ifdef CLK28_FREQUENCY
+	parameter CLK_FREQUENCY = `CLK28_FREQUENCY   // board specific, set by build.tcl
+`else
+	parameter CLK_FREQUENCY = 28_333_333   // the 28MHz clock of the other boards using the rtc
+`endif
 ) (
 	input wire        clk,
 	input wire [11:0] rtc,   // toggle bit, 3 bit index, 8 bit data
