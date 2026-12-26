@@ -353,6 +353,10 @@ if {$dev eq "nano20k"} {
 
 	# all non-lcd builds use drive sounds
 	lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
+	# FlashFloppy style drive sounds on the aga build (drive_sounds_FF)
+	if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
+	    lappend defines "FF_DRIVE_SOUNDS"
+	}
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"
 	lappend defines	"ENABLE_MIDI"
@@ -1059,7 +1063,9 @@ add_file_v misc/rst_sync.v
 
 # include drive sounds if enabled
 if {[lsearch -exact $defines "ENABLE_DRIVE_SOUNDS"] >= 0} {
-    if {[lsearch -exact $defines "HQ_DRIVE_SOUNDS"] >= 0} {
+    if {[lsearch -exact $defines "FF_DRIVE_SOUNDS"] >= 0} {
+	add_file_v misc/drive_sounds_FF.v
+    } elseif {[lsearch -exact $defines "HQ_DRIVE_SOUNDS"] >= 0} {
 	add_file_v misc/drive_sounds_hq.v
     } else {
 	add_file_v misc/drive_sounds_min.v
