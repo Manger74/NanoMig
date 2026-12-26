@@ -1795,7 +1795,9 @@ Amber AMBER
 	._vsync_out(vs)			//vertical synchronisation out
 `ifdef ENABLE_FLICKER_FIXER
 	,
-	.ff_en(ff_on), .ff_len(ff_len),
+	// native modes (DblPAL, DblNTSC) bypass the scan doubler, so don't spend
+	// sdram bandwidth on weaving their laced variants
+	.ff_en(ff_on && native_timing[31:24] == 8'd0), .ff_len(ff_len),
 	.ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
 	.ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
 	.clk_mem(clk_mem), .ff_wb_addr(ff_wb_addr), .ff_wb_q(ff_wb_q),

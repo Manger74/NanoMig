@@ -355,11 +355,12 @@ if {$dev eq "nano20k"} {
 	
 	lappend defines "ENABLE_HDMI"
 
-	# all non-lcd builds use drive sounds
-	lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
-	# FlashFloppy style drive sounds on the aga build (drive_sounds_FF)
-	if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
-	    lappend defines "FF_DRIVE_SOUNDS"
+	# all non-lcd builds use drive sounds. The aga build only has room for
+	# the minimal ones (drive_sounds_min). Add FF_DRIVE_SOUNDS for the
+	# FlashFloppy style ones (drive_sounds_FF)
+	lappend defines "ENABLE_DRIVE_SOUNDS"
+	if {[lsearch -exact $defines "ENABLE_AGA"] < 0} {
+	    lappend defines "HQ_DRIVE_SOUNDS"
 	}
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"

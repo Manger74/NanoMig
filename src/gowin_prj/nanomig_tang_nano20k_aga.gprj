@@ -87,7 +87,7 @@
        <File path="../misc/flash_dspi.v" type="file.verilog" enable="1"/>
        <File path="../misc/sdram.sv" type="file.verilog" enable="1"/>
        <File path="../misc/rst_sync.v" type="file.verilog" enable="1"/>
-       <File path="../misc/drive_sounds_FF.v" type="file.verilog" enable="1"/>
+       <File path="../misc/drive_sounds_min.v" type="file.verilog" enable="1"/>
        <File path="../misc/nanoport.v" type="file.verilog" enable="1"/>
        <File path="../misc/uart_port.v" type="file.verilog" enable="1"/>
        <File path="../misc/io_fifo.v" type="file.verilog" enable="1"/>
