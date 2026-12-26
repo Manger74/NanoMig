@@ -52,7 +52,8 @@ module sdram #(
   parameter SYNC_CLOCK_SPEED =  7_080_000,
   parameter CHIP48_BURST = 0,
   parameter SYNC_DELAY = 3,  // delay higher than 4 breaks FX68K build
-  parameter ACK_DELAY = 1
+  parameter ACK_DELAY = 1,
+  parameter [20:0] FF_BASE = 21'h1C0000  // field buffer word address ($700000), 128k aligned
 ) (
   input  wire clk,
   input  wire reset_n,  // init signal after FPGA config to initialize RAM
@@ -92,6 +93,27 @@ module sdram #(
   input  wire        p2_cs,    // cpu requests read/wrie
   input  wire        p2_we,    // cpu requests write
   output wire        p2_ack    // cpu ack
+
+`ifdef ENABLE_FLICKER_FIXER
+  ,
+  // flicker fixer field buffer, see flickerfix.v. Each job moves ff_len*4
+  // words, word n at ff_*_addr+n <-> line buffer ff_*_idx+n, reads in bursts
+  // of 8 words (ff_len even), writes in bursts of 4. Only for 32 bit sdram.
+  input  wire [6:0]  ff_len,
+  input  wire        ff_rd_req,
+  input  wire [16:0] ff_rd_addr,
+  input  wire [9:0]  ff_rd_idx,
+  output reg         ff_rd_ack,
+  input  wire        ff_wr_req,
+  input  wire [16:0] ff_wr_addr,
+  input  wire [9:0]  ff_wr_idx,
+  output reg         ff_wr_ack,
+  output reg  [9:0]  ff_wb_addr,  // write line buffer, 1 cycle latency
+  input  wire [31:0] ff_wb_q,
+  output reg  [9:0]  ff_rb_addr,  // read line buffer
+  output reg  [31:0] ff_rb_d,
+  output reg         ff_rb_we
+`endif
 );
 
 localparam WIDTH32 = (DATA_WIDTH == 32);
@@ -266,12 +288,75 @@ reg [RAS_WIDTH-1:0] sd_addr_cas;
 
 reg p2_ack_i;
 
+`ifdef ENABLE_FLICKER_FIXER
+// ---- flicker fixer job engine ----
+// One burst per 7 MHz slot, ff_t counts the slot cycles, ACTIVE is on the
+// bus in cycle 1, column commands one cycle after they are set:
+//   write: 4 single WRITEs set in cycles 2..5, the last with auto precharge
+//   read, burst length 1: 8 single READs set in cycles 2..9
+//   read, burst length 4: 2 READs set in cycles 2 and 6
+// The last READ carries auto precharge, so the bank is idle again in cycle
+// 13, in time for the ACTIVE of the next slot. Read data is sampled in
+// cycles 5..12, cycle 12 is already the decision cycle of the next slot.
+// Mode register and the other ports are not affected.
+reg  [1:0]  ff_rqS, ff_wqS;
+reg  [6:0]  ff_rcnt, ff_wcnt;    // bursts done in the current job
+reg         ff_cyc;              // current slot belongs to the flicker fixer
+reg  [3:0]  ff_t;
+reg         ff_cwe;              // ... and writes
+reg  [CAS_WIDTH-3:0] ff_col;     // column / 4
+reg            [1:0] ff_ba;      // bank of the job, the RAS state loads sd_ba with port requests
+reg  [7:0]  ff_ix;               // line buffer index / 4
+reg  [31:0] ff_wd;               // write data
+
+wire        ff_rpend = ff_rqS[1] != ff_rd_ack;
+wire        ff_wpend = ff_wqS[1] != ff_wr_ack;
+wire        ff_wsel  = !ff_rpend;  // reads first, they are needed for display
+wire [9:0]  ff_off   = ff_wsel ? {1'b0, ff_wcnt, 2'b00} : {ff_rcnt, 3'b000};
+wire [16:0] ff_w     = (ff_wsel ? ff_wr_addr : ff_rd_addr) + {7'd0, ff_off};
+wire [9:0]  ff_i     = (ff_wsel ? ff_wr_idx  : ff_rd_idx ) + ff_off;
+wire [31:0] ff_a32   = {11'd0, FF_BASE | {4'd0, ff_w}};
+
+// column address of beat b (0..7, reads are 8 word aligned)
+function [RAS_WIDTH-1:0] ff_cas(input [2:0] b, input ap);
+  begin
+    ff_cas = {RAS_WIDTH{1'b0}};
+    ff_cas[CAS_WIDTH-1:0] = {ff_col[CAS_WIDTH-3:1], ff_col[0] | b[2], b[1:0]};
+    ff_cas[10] = ap;
+  end
+endfunction
+
+always @(posedge clk, negedge reset_n) begin
+  if (!reset_n) begin
+    ff_rqS <= 2'b00;    ff_wqS <= 2'b00;
+    ff_rd_ack <= 1'b0;  ff_wr_ack <= 1'b0;
+    ff_rcnt <= 7'd0;    ff_wcnt <= 7'd0;
+  end else begin
+    ff_rqS <= {ff_rqS[0], ff_rd_req};
+    ff_wqS <= {ff_wqS[0], ff_wr_req};
+    if (ff_cyc && ff_t == 4'd8) begin   // before the next slot is decided
+      if (ff_cwe) begin
+        if (ff_wcnt == ff_len - 7'd1) begin ff_wcnt <= 7'd0; ff_wr_ack <= ~ff_wr_ack; end
+        else ff_wcnt <= ff_wcnt + 7'd1;
+      end else begin
+        if (ff_rcnt == {1'b0, ff_len[6:1]} - 7'd1) begin ff_rcnt <= 7'd0; ff_rd_ack <= ~ff_rd_ack; end
+        else ff_rcnt <= ff_rcnt + 7'd1;
+      end
+    end
+  end
+end
+`endif
+
 generate
   if (WIDTH32) begin
     assign ram_dout_lo = sd_data[15: 0];
     assign ram_dout_hi = sd_data[31:16];
     assign ram_dout    = (addr_0 ? ram_dout_lo : ram_dout_hi);
+`ifdef ENABLE_FLICKER_FIXER
+    assign sd_data     = sd_dq ? (ff_cyc ? ff_wd : {ram_din, ram_din}) : {DATA_WIDTH{1'bz}};
+`else
     assign sd_data     = sd_dq ? {ram_din, ram_din} : {DATA_WIDTH{1'bz}};
+`endif
 
   end else begin
     assign ram_dout_lo = sd_data;
@@ -298,10 +383,21 @@ end
 always @(posedge clk) begin
   sd_cmd <= CMD_NOP;
   sd_dq  <= 0;
+`ifdef ENABLE_FLICKER_FIXER
+  ff_rb_we <= 1'b0;
+  if (ff_cyc) begin
+    ff_t <= ff_t + 4'd1;
+    if (ff_t == 4'd12) ff_cyc <= 1'b0;  // a new slot started below overrides this
+  end
+`endif
 
   case (state)
     STATE_INIT: begin
       sdram_port <= PORT_IDLE;
+`ifdef ENABLE_FLICKER_FIXER
+      ff_cyc     <= 1'b0;
+      ff_t       <= 4'd0;
+`endif
       refreshcnt <= SYNC_CYCLES_PER_REFRESH[REFRESHCNT_MAX_WIDTH-1:0];
 
       if (init_counter == CLOCK_CYCLES_UNTIL_INIT_PRECHARGE[INIT_COUNTER_WIDTH-1:0]) begin
@@ -362,12 +458,29 @@ always @(posedge clk) begin
 
           refreshcnt <= SYNC_CYCLES_PER_REFRESH[REFRESHCNT_MAX_WIDTH-1:0];
 
+`ifdef ENABLE_FLICKER_FIXER
+        end else if (ff_rpend || ff_wpend) begin
+          // above the cpu: the fixer has a deadline every line
+          ff_cyc     <= 1'b1;
+          ff_t       <= 4'd1;
+          ff_cwe     <= ff_wsel;
+          ff_col     <= ff_a32[CAS_WIDTH-1:2];
+          ff_ix      <= ff_i[9:2];
+          sd_addr    <= ff_a32[RAS_WIDTH+CAS_WIDTH-1:CAS_WIDTH];
+          sd_ba      <= ff_a32[RAS_WIDTH+CAS_WIDTH+1:RAS_WIDTH+CAS_WIDTH];
+          ff_ba      <= ff_a32[RAS_WIDTH+CAS_WIDTH+1:RAS_WIDTH+CAS_WIDTH];
+          sd_cmd     <= CMD_ACTIVE;
+`endif
         end else if (p2_cs) begin
           sdram_port <= PORT_2;
           sd_cmd     <= CMD_ACTIVE;
         end
       end
+`ifdef ENABLE_FLICKER_FIXER
+      ff_wb_addr <= {ff_i[9:2], 2'd0};   // first write word, read latency 1
+`endif
     end
+
     STATE_CAS: begin
       sd_addr <= sd_addr_cas;
 
@@ -406,6 +519,36 @@ always @(posedge clk) begin
     end
     default: ;
   endcase
+
+`ifdef ENABLE_FLICKER_FIXER
+  if (ff_cyc) begin
+    if (ff_cwe) begin
+      // write line buffer, 1 cycle latency, word n on the bus in cycle n+3
+      if (ff_t <= 4'd3) ff_wb_addr <= {ff_ix, 2'(ff_t)};
+      if (ff_t >= 4'd2 && ff_t <= 4'd5) begin
+        sd_cmd  <= CMD_WRITE;
+        sd_addr <= ff_cas(3'(ff_t - 4'd2), ff_t == 4'd5);
+        sd_ba   <= ff_ba;
+        ff_wd   <= ff_wb_q;
+        sd_dq   <= 1'b1;
+      end
+    end else begin
+      if (CHIP48_BURST ? (ff_t == 4'd2 || ff_t == 4'd6) : (ff_t >= 4'd2 && ff_t <= 4'd9)) begin
+        sd_cmd  <= CMD_READ;
+        sd_addr <= ff_cas(3'(ff_t - 4'd2), CHIP48_BURST ? ff_t == 4'd6 : ff_t == 4'd9);
+        // burst length 1: the READ of cycle 9 is set in the RAS state, which
+        // already loads sd_ba for a waiting port request
+        sd_ba   <= ff_ba;
+      end
+      // read data, CAS latency 2
+      if (ff_t >= 4'd5) begin
+        ff_rb_d    <= sd_data;
+        ff_rb_addr <= {ff_ix[7:1], ff_ix[0] | (ff_t >= 4'd9), 2'(ff_t - 4'd5)};
+        ff_rb_we   <= 1'b1;
+      end
+    end
+  end
+`endif
 end
 
 generate
