@@ -299,6 +299,10 @@ if {$dev eq "nano20k"} {
 
     set dev_path "tang/nano20k"
 
+    # copy kickstart from flash at 28MHz, at 85MHz this only works with a
+    # lucky placement
+    lappend defines "FLASH_CLK28"
+
     # ====================== parse options =============================
 
     # AGA option
