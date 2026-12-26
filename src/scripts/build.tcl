@@ -320,6 +320,8 @@ if {$dev eq "nano20k"} {
 	
 	lappend defines "ENABLE_TG68K" "ENABLE_AGA" "CPU_SLOW14" "ENABLE_CACHE" "ENABLE_TURBO"
 	lappend defines "NO_WS2812" "DENISE_RAM" "DISABLE_TG68K_010" "ENABLE_TG68K_MENU_NO_010" "CHIPRAM_CACHE"
+	# register the cpu request at the sdram, see sdram.sv
+	lappend defines "SDRAM_P2_SYNC"
 	lappend defines "ENABLE_AT_MODEM"
 
 	# once tg68k is enabled add its timing constraints

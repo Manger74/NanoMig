@@ -1378,6 +1378,9 @@ sdram #(
 	.SYNC_DELAY(4),               // increased delay to relax timing and make the core fit
 `endif
 `endif
+`ifdef SDRAM_P2_SYNC
+    .P2_SYNC(1),                  // see sdram.sv, only with the cpu cache on port 2
+`endif
     .CHIP48_BURST(CHIP48_BURST)   // the wide 64 bit fetch AGA or cache needs
 ) sdram (
 	.sd_data    ( IO_sdram_dq   ), // 32 bit bidirectional data bus

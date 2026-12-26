@@ -53,6 +53,7 @@ module sdram #(
   parameter CHIP48_BURST = 0,
   parameter SYNC_DELAY = 3,  // delay higher than 4 breaks FX68K build
   parameter ACK_DELAY = 1,
+  parameter P2_SYNC = 0,         // 1 = register p2_cs, needs p2_cs low between two requests
   parameter [20:0] FF_BASE = 21'h1C0000  // field buffer word address ($700000), 128k aligned
 ) (
   input  wire clk,
@@ -373,6 +374,30 @@ localparam PORT_IDLE    = 2'd3;
 
 reg [1:0] sdram_port;
 
+// Port 2 changes on any 28 MHz edge, the last one only a single 85 MHz cycle
+// before the slot is decided, while the clock crossing is constrained to four
+// cycles. So p2_cs could be seen before address, data and p2_we have arrived,
+// or could still be seen after it was released, which starts the access again.
+// With P2_SYNC p2_cs is registered, which moves such a late request to the next
+// slot (address and data then have at least four cycles), and every request
+// is served once only.
+reg  p2_cs_q;
+reg  p2_armed;
+wire p2_req = P2_SYNC ? (p2_cs_q && p2_armed) : p2_cs;
+
+always @(posedge clk, negedge reset_n) begin
+  if (!reset_n) begin
+    p2_cs_q  <= 1'b0;
+    p2_armed <= 1'b1;
+  end else begin
+    p2_cs_q <= p2_cs;
+    if (!p2_cs_q)
+      p2_armed <= 1'b1;
+    else if (state == STATE_RAS_WAIT_0 && sdram_port == PORT_2)
+      p2_armed <= 1'b0;
+  end
+end
+
 always @(posedge clk, negedge reset_n) begin
   if (!reset_n)
     sd_cke <= 0;
@@ -428,7 +453,7 @@ always @(posedge clk) begin
 
         addr_0  <= addr[0];
 
-      end else if (p2_cs) begin
+      end else if (p2_req) begin
         sd_addr <= p2_addr32[RAS_WIDTH+CAS_WIDTH-1:CAS_WIDTH];
 
         sd_addr_cas[RAS_WIDTH-1:0] <= {RAS_WIDTH{1'b0}};
@@ -471,7 +496,7 @@ always @(posedge clk) begin
           ff_ba      <= ff_a32[RAS_WIDTH+CAS_WIDTH+1:RAS_WIDTH+CAS_WIDTH];
           sd_cmd     <= CMD_ACTIVE;
 `endif
-        end else if (p2_cs) begin
+        end else if (p2_req) begin
           sdram_port <= PORT_2;
           sd_cmd     <= CMD_ACTIVE;
         end
