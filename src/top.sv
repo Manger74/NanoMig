@@ -1428,12 +1428,26 @@ sdram #(
 `endif
 );
 
+`ifdef FLASH_CLK28
+// The flash is only used at power-up to copy kickstart to sdram. Run it at
+// 28MHz with the inverted clock as flash clock: data to the flash changes half
+// a clock before the flash samples it, data from the flash is sampled a full
+// clock after the flash changed it. At 85MHz the unconstrained pad and routing
+// delays only leave a window of a few ns, so whether kickstart got copied
+// correctly depended on the placement of the build.
+wire clk_flash   = clk_28m;
+wire rst_flash_n = !rst_28m;
+assign mspi_clk  = ~clk_28m;
+`else
 // run the flash a 85MHz. This is only used at power-up to copy kickstart
 // from flash to sdram
+wire clk_flash   = clk_85m;
+wire rst_flash_n = rst_85m_n;
 `ifdef FLASH_CLOCK_NO_SHIFT
 assign mspi_clk = clk_85m;   
 `else   
 assign mspi_clk = clk_85m_shifted;   
+`endif
 `endif
    
 flash #(
@@ -1442,8 +1456,8 @@ flash #(
 `endif
 ) 
 flash (
-    .clk       ( clk_85m     ),
-    .resetn    ( rst_85m_n   ),
+    .clk       ( clk_flash   ),
+    .resetn    ( rst_flash_n ),
     .ready     ( flash_ready ),
 
     .address   ( flash_addr  ),

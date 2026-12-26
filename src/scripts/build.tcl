@@ -302,6 +302,10 @@ if {$dev eq "nano20k"} {
     # the 28MHz clock of this board is 27MHz * 19/6 / 3, used by the rtc
     lappend defines "CLK28_FREQUENCY 28500000"
 
+    # copy kickstart from flash at 28MHz, at 85MHz this only works with a
+    # lucky placement
+    lappend defines "FLASH_CLK28"
+
     # ====================== parse options =============================
 
     # AGA option
