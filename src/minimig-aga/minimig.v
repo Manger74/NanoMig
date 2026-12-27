@@ -890,6 +890,10 @@ minimig_syscontrol CONTROL1
 
 `ifdef ENABLE_RTC
 
+`ifndef CLK28_FREQUENCY
+ `define CLK28_FREQUENCY 28333333   // actual 28MHz clock, unless set by build.tcl
+`endif
+
 reg [3:0] rtc_reg_0;  // seconds ones
 reg [3:0] rtc_reg_1;  // seconds tens
 reg [3:0] rtc_reg_2;  // minutes ones
@@ -962,7 +966,7 @@ always @(posedge clk) begin
       // weekday is encoded in 3 msb of day
       if(rtc[10:8] == 3'd2) rtc_reg_C <= { 1'b0, rtc[7:5] };  // weekday
    end
-   else if(cnt < 25'd28333332) cnt <= cnt + 25'd1;
+   else if(cnt < `CLK28_FREQUENCY-1) cnt <= cnt + 25'd1;
    else begin
       cnt <= 25'd0;
 

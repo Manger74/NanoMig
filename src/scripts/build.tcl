@@ -351,8 +351,12 @@ if {$dev eq "nano20k"} {
 	
 	lappend defines "ENABLE_HDMI"
 
-	# all non-lcd builds use drive sounds
-	lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
+	# all non-lcd builds use drive sounds, the aga build only the
+	# minimal ones (drive_sounds_min) to save room in the FPGA
+	lappend defines "ENABLE_DRIVE_SOUNDS"
+	if {[lsearch -exact $defines "ENABLE_AGA"] < 0} {
+	    lappend defines "HQ_DRIVE_SOUNDS"
+	}
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"
 	lappend defines	"ENABLE_MIDI"
@@ -367,6 +371,12 @@ if {$dev eq "nano20k"} {
 	    lappend defines "ENABLE_NANOPORT"
 	    # no AT modem next to the network card, leaves room in the FPGA
 	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
+	}
+
+	# real time clock, set by the FPGA Companion via NTP. The 28MHz clock
+	# of this board is 27MHz * 19/6 / 3
+	if {[lsearch -exact $defines "ENABLE_AGA"] >= 0} {
+	    lappend defines "ENABLE_RTC" "CLK28_FREQUENCY 28500000"
 	}
     }
 
