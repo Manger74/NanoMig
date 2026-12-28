@@ -1,6 +1,6 @@
 //
 // sys_tb.v - Amber + flickerfix + sdram.sv + sdr_chip_model
-// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1]
+// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1] [CS_PS] [AD_PS]
 //
 // - PAL interlace video with a static frame, checked as in ff_tb.v
 // - port 1 (chipset): random reads/writes to chip ram in CHIP_PCT % of the
@@ -18,8 +18,10 @@ module sys_tb;
 parameter FF_EN    = 1;
 parameter CHIP_PCT = 45;
 parameter BURST    = 0;     // CHIP48_BURST: 1 = burst 4 mode register (020/aga)
-parameter SYNC_DLY = 4;
+parameter SYNC_DLY = 3;
 parameter FIELDS   = 6;
+parameter CS_PS    = 0;     // routing delay of p2_cs in ps
+parameter AD_PS    = 0;     // routing delay of the other port 2 signals in ps
 parameter P2_BANK1 = 1;   // port 2 also in sdram bank 1 ($200000), not only next to the field buffer
 
 localparam X0 = 88, W = 832, K0 = 16, H = 300;
@@ -27,12 +29,13 @@ localparam X0 = 88, W = 832, K0 = 16, H = 300;
 // 85.125 MHz sdram clock, 28.375 MHz = /3, 7 MHz enable = /4
 reg clk85 = 0;
 always #5.873 clk85 = ~clk85;
-// 28 MHz from both clk85 edges, aligned like the PLL outputs
+// 28 MHz from both clk85 edges, aligned like the PLL outputs of the
+// nano20k: CLKOUTD3 rises at a falling edge of clk85
 reg clk28 = 0;
 reg [2:0] ph = 0;
 always @(posedge clk85 or negedge clk85) begin
   ph <= (ph == 5) ? 0 : ph + 1;
-  if (ph == 2 || ph == 5) clk28 <= ~clk28;
+  if (ph == 1 || ph == 4) clk28 <= ~clk28;
 end
 
 reg [1:0] c7 = 0;
@@ -101,6 +104,12 @@ reg  [15:0] c2_din;
 wire [15:0] c2_dout;
 wire        c2_ack;
 
+// port 2 signals as they arrive at the sdram controller
+reg         d2_cs = 0;
+reg  [41:0] d2_ad = 0;
+always @(c2_cs) d2_cs <= #(CS_PS/1000.0) c2_cs;
+always @(c2_we, c2_addr, c2_ds, c2_din) d2_ad <= #(AD_PS/1000.0) {c2_we, c2_addr, c2_ds, c2_din};
+
 sdram #(
   .DATA_WIDTH(32), .RAS_WIDTH(11), .CAS_WIDTH(8),
   .SYNC_DELAY(SYNC_DLY), .CHIP48_BURST(BURST)
@@ -110,8 +119,8 @@ sdram #(
   .sd_cs(cs_n), .sd_we(we_n), .sd_ras(ras_n), .sd_cas(cas_n),
   .sync(clk7_en), .refresh(1'b0),
   .din(c1_din), .dout(c1_dout), .dout48(), .addr(c1_addr), .ds(c1_ds), .cs(c1_cs), .we(c1_we),
-  .p2_din(c2_din), .p2_dout(c2_dout), .p2_dout48(), .p2_addr(c2_addr), .p2_ds(c2_ds),
-  .p2_cs(c2_cs), .p2_we(c2_we), .p2_ack(c2_ack),
+  .p2_din(d2_ad[15:0]), .p2_dout(c2_dout), .p2_dout48(), .p2_addr(d2_ad[40:18]), .p2_ds(d2_ad[17:16]),
+  .p2_cs(d2_cs), .p2_we(d2_ad[41]), .p2_ack(c2_ack),
   .ff_len(ff_len),
   .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
   .ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
