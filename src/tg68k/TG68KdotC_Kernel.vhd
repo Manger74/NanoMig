@@ -237,6 +237,8 @@ architecture logic of TG68KdotC_Kernel is
 	signal writePCnext		: bit;
 	signal setopcode			: bit;
 	signal decodeOPC			: bit;
+	signal prefix				: bit;	-- MOVES and 030 MMU opcodes: replace the opcode using the extension word
+	signal prefixed			: bit;	-- the running instruction came from such a prefix, it leaves the flags alone
 	signal execOPC				: bit;
 	signal execOPC_ALU		: bit;
 	signal setexecOPC			: bit;
@@ -718,7 +720,11 @@ PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, mov
 			Wwrena <= '1';
 			CASE exe_datatype IS
 				WHEN "00" =>		--BYTE
-					Bwrena <= '1';
+					IF WR_AReg='1' THEN		-- MOVES.B <ea>,An
+						Lwrena <= '1';
+					ELSE
+						Bwrena <= '1';
+					END IF;
 				WHEN "01" =>		--WORD
 					IF WR_AReg='1' OR movem_actiond='1' THEN
 						Lwrena <='1';
@@ -1123,7 +1129,7 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 -----------------------------------------------------------------------------
 -- PC Calc + fetch opcode
 -----------------------------------------------------------------------------
-PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data, next_micro_state, stop, make_trace, make_berr, IPL_nr, FlagsSR, set_rot_cnt, opcode, writePCbig, set_exec, exec,
+PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data, next_micro_state, stop, make_trace, make_berr, IPL_nr, FlagsSR, set_rot_cnt, opcode, writePCbig, set_exec, exec,
         PC_dataa, PC_datab, setnextpass, last_data_read, TG68_PC_brw, TG68_PC_word, Z_error, trap_trap, trap_trapv, interrupt, tmp_TG68_PC, TG68_PC, use_VBR_Stackframe, writePCnext)
 	BEGIN
 	
@@ -1166,7 +1172,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 		setopcode <= '0';
 		setendOPC <= '0';
 		setinterrupt <= '0';
-		IF setstate="00" AND next_micro_state=idle AND setnextpass='0' AND (exec_write_back='0' OR state="11") AND set_rot_cnt="000001" AND set_exec(opcCHK)='0'THEN
+		IF setstate="00" AND next_micro_state=idle AND setnextpass='0' AND (exec_write_back='0' OR state="11") AND set_rot_cnt="000001" AND set_exec(opcCHK)='0' AND prefix='0' THEN
 			setendOPC <= '1';
 			IF FlagsSR(2 downto 0)<IPL_nr OR IPL_nr="111"  OR make_trace='1' OR make_berr='1' THEN
 				setinterrupt <= '1';
@@ -1175,7 +1181,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 			END IF;
 		END IF;	
 		setexecOPC <= '0';
-		IF setstate="00" AND next_micro_state=idle AND set_direct_data='0' AND (exec_write_back='0' OR (state="10" AND addrvalue='0')) THEN
+		IF setstate="00" AND next_micro_state=idle AND set_direct_data='0' AND prefix='0' AND (exec_write_back='0' OR (state="10" AND addrvalue='0')) THEN
 			setexecOPC <= '1';
 		END IF;
 		
@@ -1190,6 +1196,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 				last_opc_read  <= X"4EF9";			--jmp nn.l
 				TG68_PC <= X"00000004";
 				decodeOPC <= '0';
+				prefixed <= '0';
 				endOPC <= '0';
 				TG68_PC_word <= '0';
 				execOPC <= '0';
@@ -1224,7 +1231,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 				END IF;	
 				IF clkena_lw='1' THEN
 					interrupt <= setinterrupt;
-					decodeOPC <= setopcode;
+					decodeOPC <= setopcode OR prefix;
 					endOPC <= setendOPC;
 					execOPC <= setexecOPC;
 --					IF setexecOPC='1' OR set(alu_exec)='1' THEN
@@ -1364,9 +1371,37 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 							exe_pc <= last_opc_pc;--TH
 						END IF;
 						nextpass <= '0';
+						prefixed <= '0';
 					ELSIF setinterrupt='1' OR setopcode='1' THEN
 						opcode <= X"4E71";		--nop
 						nextpass <= '0';
+						prefixed <= '0';
+					ELSIF prefix='1' THEN
+						-- The extension word is on the bus. Continue with an ordinary
+						-- instruction that has the same operand, decoded in the next cycle.
+						IF opcode(15)='0' THEN		-- MOVES -> MOVE
+							opcode(15 downto 14) <= "00";
+							CASE opcode(7 downto 6) IS
+								WHEN "00" => opcode(13 downto 12) <= "01";		--Byte
+								WHEN "01" => opcode(13 downto 12) <= "11";		--Word
+								WHEN OTHERS => opcode(13 downto 12) <= "10";	--Long
+							END CASE;
+							IF data_read(11)='1' THEN		-- Rn,<ea>
+								opcode(11 downto 9) <= opcode(2 downto 0);
+								opcode(8 downto 6) <= opcode(5 downto 3);
+								opcode(5 downto 0) <= "00" & data_read(15 downto 12);
+							ELSE								-- <ea>,Rn
+								opcode(11 downto 6) <= data_read(14 downto 12) & "00" & data_read(15);
+							END IF;
+						ELSIF opcode(5 downto 3)="000" THEN	-- PFLUSHA -> NOP
+							opcode <= X"4E71";
+						ELSIF data_read(15)='0' AND data_read(14 downto 13)/="01" AND data_read(9)='1' THEN	-- PMOVE reg,<ea> -> CLR
+							opcode(15 downto 6) <= "01000010" & NOT (data_read(14) AND data_read(13)) & (data_read(14) AND data_read(13));
+						ELSE									-- PMOVE <ea>,reg PTEST PLOAD PFLUSH -> TST
+							opcode(15 downto 6) <= "01001010" & NOT (data_read(14) AND data_read(13)) & (data_read(14) AND data_read(13));
+						END IF;
+						nextpass <= '0';
+						prefixed <= '1';
 					ELSE
 --						IF setnextpass='1' OR (regdirectsource='1' AND state="00") THEN
 						IF setnextpass='1' OR regdirectsource='1' THEN
@@ -1408,6 +1443,9 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 					exec_tas <= set_exec_tas;
 				END IF;	
 				exec(get_2ndOPC) <= set(get_2ndOPC) OR setopcode;
+				IF setopcode='1' THEN
+					exec(trap_chk) <= '0';		-- a CHK that did not trap must not mark the next instruction
+				END IF;
 			END IF;	
 		END IF;	
 	END PROCESS;
@@ -1573,7 +1611,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 -----------------------------------------------------------------------------
 -- decode opcode
 -----------------------------------------------------------------------------
-PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
+PROCESS (clk, prefixed, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
@@ -1623,6 +1661,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		trap_trapv <= '0';
 		trap_format <= '0';
 		trapmake <='0';
+		prefix <= '0';
 		set_vectoraddr <='0';
 		writeSR <= '0';
 		set_stop <= '0';
@@ -1923,9 +1962,10 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 				ELSIF opcode(11 downto 9)="111" THEN		--MOVES not in 68000
 					IF cpu(0)='1' AND opcode(7 downto 6)/="11" AND opcode(5 downto 4)/="00" AND (opcode(5 downto 3)/="111" OR opcode(2 downto 1)="00") THEN
 						IF SVmode='1' THEN
-							--TODO: implement MOVES
-							trap_illegal <= '1';
-							trapmake <= '1';
+							IF decodeOPC='1' THEN		-- function codes are not used, so this is a MOVE without flags
+								prefix <= '1';
+								set(get_2ndOPC) <= '1';
+							END IF;
 						ELSE
 							trap_priv <= '1';
 							trapmake <= '1';
@@ -2036,11 +2076,14 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 			WHEN "0001"|"0010"|"0011" =>				--move.b, move.l, move.w
 				IF ((opcode(11 downto 10)="00" OR opcode(8 downto 6)/="111") AND --illegal dest ea
 				   (opcode(5 downto 2)/="1111" OR opcode(1 downto 0)="00") AND --illegal src ea
-				   (opcode(13)='1' OR (opcode(8 downto 6)/="001" AND opcode(5 downto 3)/="001"))) THEN --byte src address reg direct, byte movea
+				   (opcode(13)='1' OR (opcode(8 downto 6)/="001" AND opcode(5 downto 3)/="001") OR prefixed='1')) THEN --byte src address reg direct, byte movea
 					set_exec(opcMOVE) <= '1';
 					ea_build_now <= '1';
 					IF opcode(8 downto 6)="001" THEN
 						set(no_Flags) <= '1';
+						IF opcode(13)='0' THEN		--only from MOVES.B <ea>,An
+							set_exec(opcEXTB) <= '1';
+						END IF;
 					END IF;
 					IF opcode(5 downto 4)="00" THEN	--Dn, An
 						IF opcode(8 downto 7)="00" THEN
@@ -3261,7 +3304,19 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 --				
 ---- 1111 ----------------------------------------------------------------------------		
 			WHEN "1111" =>
-				IF cpu(1)='1' AND opcode(8 downto 6)="100" THEN --cpSAVE
+				IF cpu030='1' AND opcode(11 downto 6)="000000" AND
+				   (opcode(5 downto 0)="000000" OR opcode(5 downto 3)="010" OR opcode(5 downto 3)="101" OR opcode(5 downto 3)="110" OR opcode(5 downto 1)="11100") THEN
+					-- 68EC030: PMOVE, PTEST, PLOAD, PFLUSH. There is no MMU, registers read as 0, everything else is ignored.
+					IF SVmode='1' THEN
+						IF decodeOPC='1' THEN
+							prefix <= '1';
+							set(get_2ndOPC) <= '1';
+						END IF;
+					ELSE
+						trap_priv <= '1';
+						trapmake <= '1';
+					END IF;
+				ELSIF cpu(1)='1' AND opcode(8 downto 6)="100" THEN --cpSAVE
 					IF opcode(5 downto 4)/="00" AND opcode(5 downto 3)/="011" AND
 					   (opcode(5 downto 3)/="111" OR opcode(2 downto 1)="00") THEN --ea illegal modes
 						IF opcode(11 downto 9)/="000" THEN
@@ -4219,6 +4274,9 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 	
 				WHEN OTHERS => NULL;
 			END CASE;
+		IF prefixed='1' THEN
+			set(no_Flags) <= '1';
+		END IF;
 	END PROCESS;
 
 -----------------------------------------------------------------------------
