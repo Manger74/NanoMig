@@ -1,6 +1,6 @@
 //
 // sys_tb.v - Amber + flickerfix + sdram.sv + sdr_chip_model
-// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1] [CS_PS] [AD_PS] [LIVE]
+// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1] [CS_PS] [AD_PS] [LIVE] [BA_INIT]
 //
 // - PAL interlace video with a static frame, checked as in ff_tb.v
 // - port 1 (chipset): random reads/writes to chip ram in CHIP_PCT % of the
@@ -142,6 +142,10 @@ sdr_chip_model ram (.clk(clk85), .dq(dq), .addr(sa), .dqm(dqm), .ba(ba),
 
 integer errors = 0;
 
+// sd_ba: worst case, the synthesis may build it from flip flops that are 1
+// after fpga configuration (constant bank 3 of the field buffer -> DFFSE)
+parameter BA_INIT = 3;
+initial sdram.sd_ba = BA_INIT;
 // p2_ack_i has no reset value in sdram.sv (0 after fpga configuration)
 initial begin sdram.p2_ack_i = 1'b0; sdram.genblk3.p2_ack_d = 1'b0; end
 
