@@ -3373,7 +3373,8 @@ PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, 
 ---- 1111 ----------------------------------------------------------------------------		
 			WHEN "1111" =>
 				IF cpu030='1' AND opcode(11 downto 6)="000000" AND
-				   (opcode(5 downto 0)="000000" OR opcode(5 downto 3)="010" OR opcode(5 downto 3)="101" OR opcode(5 downto 3)="110" OR opcode(5 downto 1)="11100") THEN
+				   ((SVmode='0' AND opcode(5 downto 3)/="111") OR		-- privilege violation for every address mode
+				    opcode(5 downto 0)="000000" OR opcode(5 downto 3)="010" OR opcode(5 downto 3)="101" OR opcode(5 downto 3)="110" OR opcode(5 downto 1)="11100") THEN
 					-- 68EC030: PMOVE, PTEST, PLOAD, PFLUSH. There is no MMU, registers read as 0, everything else is ignored.
 					IF SVmode='1' THEN
 						IF decodeOPC='1' THEN
