@@ -366,6 +366,14 @@ architecture logic of TG68KdotC_Kernel is
 	signal rte_first			: std_logic;	-- first frame of this RTE
 	signal rte_ccr				: std_logic_vector(4 downto 0);	-- CCR before the RTE
 	signal rte_format_error	: std_logic;	-- format error frame is being written
+	-- 68EC030: master and interrupt stack. A7 (in user mode: USP, see changeMode)
+	-- holds the supervisor stack selected by MSPmode, SSP2 the other one
+	signal SSP2					: std_logic_vector(31 downto 0);
+	signal MSPmode				: std_logic;	-- 1: MSP selected, follows SR.M
+	signal set_swapSSP		: std_logic;	-- exchange the supervisor stacks
+	signal exec_swapSSP		: std_logic;
+	signal throwaway			: std_logic;	-- format $1 frame is being written
+	signal movec_ssp2			: std_logic;	-- MOVEC accesses SSP2
 	signal trap_format		: bit;
 	signal movec_isp			: std_logic;
 	signal DFC					: std_logic_vector(2 downto 0);
@@ -576,7 +584,14 @@ BEGIN
 			rf_source_addrd <= rf_source_addr;
 			WR_AReg <= rf_dest_addr(3);
 			IF exec(to_USP)='1' THEN
-				USP <= reg_QA;
+				IF exec_swapSSP='1' THEN		-- to user mode and other supervisor stack
+					USP <= SSP2;
+				ELSE
+					USP <= reg_QA;
+				END IF;
+			END IF;
+			IF exec_swapSSP='1' OR (exec(movec_wr)='1' AND movec_ssp2='1') THEN
+				SSP2 <= reg_QA;
 			END IF;
 		END IF;
 	END IF;
@@ -663,7 +678,7 @@ END GENERATE;
 -----------------------------------------------------------------------------
 -- Write Reg
 -----------------------------------------------------------------------------
-PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, movem_actiond, exec, ALUout, memaddr, memaddr_a, ea_only, USP, movec_data, movec_isp, reg_QB)
+PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, movem_actiond, exec, ALUout, memaddr, memaddr_a, ea_only, USP, movec_data, movec_isp, reg_QB, exec_swapSSP, SSP2)
 	BEGIN
 		regin <= ALUout;
 		IF exec(save_memaddr)='1' THEN
@@ -672,6 +687,8 @@ PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, mov
 			regin <= memaddr_a;	
 		ELSIF exec(from_USP)='1' THEN
 			regin <= USP;	
+		ELSIF exec_swapSSP='1' THEN
+			regin <= SSP2;
 		ELSIF exec(movec_rd)='1' THEN
 			IF movec_isp='1' THEN
 				regin <= reg_QB;
@@ -692,7 +709,7 @@ PROCESS (OP1in, reg_QA, Regwrena_now, Bwrena, Lwrena, exe_datatype, WR_AReg, mov
 		Bwrena <= '0';
 		Wwrena <= '0';
 		Lwrena <= '0';
-		IF exec(presub)='1' OR exec(postadd)='1' OR exec(changeMode)='1' THEN		-- -(An)+
+		IF exec(presub)='1' OR exec(postadd)='1' OR exec(changeMode)='1' OR exec_swapSSP='1' THEN		-- -(An)+
 			Wwrena <= '1';
 			Lwrena <= '1';
 		ELSIF Regwrena_now='1' THEN		--dbcc	
@@ -904,7 +921,9 @@ PROCESS (clk)
 		  -- this is only active for 010+ since in 000 writePC is
 		  -- true in state trap0
 --					if trap_trace='1' or set_exec(opcTRAPV)='1' or Z_error='1' then
-					IF	useStackframe2='1' THEN
+					IF throwaway='1' THEN
+						data_write_tmp(15 downto 0) <= "0001" & trap_vector(11 downto 0);
+					ELSIF	useStackframe2='1' THEN
 						-- stack frame format #2
 						data_write_tmp(15 downto 0) <= "0010" & trap_vector(11 downto 0); --TH
 					else
@@ -934,6 +953,8 @@ PROCESS (clk)
 				ELSIF writeSR='1'THEN
 					IF rte_format_error='1' THEN
 						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0) & "000" & rte_ccr;
+					ELSIF throwaway='1' THEN		-- same SR but S set
+						data_write_tmp(15 downto 0) <= trap_SR(7 downto 6) & '1' & trap_SR(4 downto 0) & Flags(7 downto 0);
 					ELSE
 						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0)& Flags(7 downto 0);
 					END IF;
@@ -1238,7 +1259,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 							trap_interrupt <= '1';
 						END IF;
 					END IF;	
-					IF micro_state=trap0 AND IPL_autovector='0' THEN 			
+					IF micro_state=trap0 AND IPL_autovector='0' AND throwaway='0' THEN 			
 						IPL_vec <= last_data_read(7 downto 0);    --	TH
 					END IF;	
 					IF state="00" THEN				
@@ -1369,6 +1390,11 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 					PCbase <= '0';
 				END IF;	
 			END IF;	
+			IF Reset='1' THEN
+				exec_swapSSP <= '0';
+			ELSIF clkena_lw='1' THEN
+				exec_swapSSP <= set_swapSSP;
+			END IF;
 			IF clkena_lw='1' THEN
 				exec <= set;
 				exec(alu_move) <= set(opcMOVE) OR set(alu_move);
@@ -1476,6 +1502,8 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				SVmode <= '1';
 				preSVmode <= '1';
 				FlagsSR <= "00100111";
+				MSPmode <= '0';
+				throwaway <= '0';
 				make_trace <= '0';
 			ELSIF clkena_lw = '1' THEN
 				IF setopcode='1' THEN
@@ -1507,6 +1535,9 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				IF trap_format='1' THEN		-- frame not accepted, undo loading the SR
 					make_trace <= '0';
 					FlagsSR <= '0' & trap_SR(6 downto 0);
+					IF cpu030='1' THEN
+						FlagsSR(4) <= MSPmode;	-- a throwaway frame may have changed the stack
+					END IF;
 					FC(2) <= '1';
 				END IF;	
 				IF interrupt='1' AND trap_interrupt='1' THEN
@@ -1526,6 +1557,15 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 					FlagsSR(6) <= '0';
 				END IF;
 				FlagsSR(3) <= '0';
+				IF set_swapSSP='1' THEN
+					MSPmode <= NOT MSPmode;
+				END IF;
+				IF micro_state=trap7 THEN		-- interrupt handler runs on the ISP
+					FlagsSR(4) <= '0';
+					throwaway <= '1';
+				ELSIF micro_state=trap3 THEN
+					throwaway <= '0';
+				END IF;
 			END IF;
 		END IF;	
 	END PROCESS;
@@ -1537,7 +1577,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
-		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr, cpu030, movec_isp, rte_cnt)
+		 long_start, set_datatype, sndOPC, set_exec, exec, ea_build_now, reg_QA, reg_QB, make_berr, trap_berr, cpu030, movec_isp, rte_cnt, MSPmode, throwaway, set_swapSSP)
 	BEGIN
 		TG68_PC_brw <= '0';	
 		setstate <= "00";
@@ -1591,6 +1631,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 --		illegal_byteaddr <= '0';
 		set_Z_error <= '0';
 		check_aligned <='0';
+		set_swapSSP <= '0';
 
 		next_micro_state <= idle;
 		build_logical <= '0';
@@ -1673,6 +1714,10 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 			set(changeMode) <= '1';
 --			setstate <= "01";
 --			next_micro_state <= nop;
+		END IF;
+		IF setexecOPC='1' AND cpu030='1' AND FlagsSR(4)/=MSPmode THEN
+			set_swapSSP <= '1';
+			setstackaddr <= '1';
 		END IF;
 
 		IF interrupt='1' AND trap_interrupt='1'THEN
@@ -3858,6 +3903,8 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 					writeSR <= '1';
 					IF trap_berr='1' THEN
 						next_micro_state <= trap4;
+					ELSIF cpu030='1' AND trap_interrupt='1' AND FlagsSR(4)='1' THEN
+						next_micro_state <= trap7;
 					ELSE
 						next_micro_state <= trap3;
 					END IF;
@@ -3868,6 +3915,11 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 					set(directPC) <= '1';
 					setstate <= "10";
 					next_micro_state <= nopnop;
+				WHEN trap7 =>		-- 68EC030 interrupt in master mode: throwaway frame on the ISP
+					set_swapSSP <= '1';
+					setstackaddr <= '1';
+					setstate <= "01";
+					next_micro_state <= trap0;
 				WHEN trap4 =>		-- TRAP
 					set(presub) <= '1';
 					setstackaddr <='1';
@@ -3938,6 +3990,12 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 						set(postadd) <= '1';
 						setstackaddr <= '1';
 						next_micro_state <= rte5;
+					elsif cpu030='1' and last_data_in(15 downto 12)="0001" and FlagsSR(4)/=MSPmode then
+											-- throwaway frame, the next one is on the other stack
+						setstate <= "01";
+						set_swapSSP <= '1';
+						setstackaddr <= '1';
+						next_micro_state <= rte8;
 					elsif cpu030='1' and last_data_in(15 downto 12)="0001" then
 											-- throwaway frame, continue with the next one
 						setstate <= "10";
@@ -3965,6 +4023,13 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 						datatype <= "01";
 						next_micro_state <= nop;
 					end if;
+				WHEN rte8 =>            -- RTE, continue with the frame on the other stack
+					setstate <= "10";
+					datatype <= "01";
+					set(postadd) <= '1';
+					setstackaddr <= '1';
+					set(directSR) <= '1';
+					next_micro_state <= rte1;
 				WHEN rte5 =>            -- RTE
 					IF rte_cnt/="00000" THEN
 						setstate <= "10";
@@ -4159,8 +4224,9 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 -----------------------------------------------------------------------------
 -- MOVEC
 -----------------------------------------------------------------------------
-  -- 68EC030: with the master stack not implemented A7 is the interrupt stack pointer
-  movec_isp <= '1' when cpu030='1' and brief(11 downto 0)=X"804" else '0';
+  -- 68EC030: the selected supervisor stack pointer is A7, the other one SSP2
+  movec_isp <= '1' when cpu030='1' and ((brief(11 downto 0)=X"804" and MSPmode='0') or (brief(11 downto 0)=X"803" and MSPmode='1')) else '0';
+  movec_ssp2 <= '1' when cpu030='1' and ((brief(11 downto 0)=X"804" and MSPmode='1') or (brief(11 downto 0)=X"803" and MSPmode='0')) else '0';
 
   process (clk)
   begin
@@ -4200,7 +4266,7 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 	end if;
   end process;
 
-  process (clk, SFC, DFC, VBR, CACR, CACR030, CAAR030, cpu030, brief)
+  process (clk, SFC, DFC, VBR, CACR, CACR030, CAAR030, cpu030, brief, movec_ssp2, SSP2)
   begin
 	-- all other hexa codes should give illegal isntruction exception
 	if rising_edge(clk) then
@@ -4222,8 +4288,8 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 		  when X"800" => NULL; -- USP -- 68010+
 		  when X"801" => VBR <= reg_QA; -- 68010+
 		  when X"802" => if cpu030 = '1' then CAAR030 <= reg_QA; end if; -- CAAR -- 68020+
-		  when X"803" => NULL; -- MSP -- 68020+
-		  when X"804" => NULL; -- isP -- 68020+, 68EC030: see movec_isp
+		  when X"803" => NULL; -- MSP -- 68020+, 68EC030: see movec_isp, movec_ssp2
+		  when X"804" => NULL; -- isP -- 68020+, 68EC030: see movec_isp, movec_ssp2
 		  when others => NULL;
 		end case;
 	  end if;
@@ -4245,6 +4311,10 @@ PROCESS (clk, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state,
 	  when X"802" =>
 		if cpu030 = '1' then
 		  movec_data <= CAAR030;
+		end if;
+	  when X"803" | X"804" =>
+		if movec_ssp2 = '1' then
+		  movec_data <= SSP2;
 		end if;
 		--end if;
 	  when others => NULL;
