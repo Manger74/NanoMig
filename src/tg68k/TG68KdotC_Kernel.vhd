@@ -238,6 +238,7 @@ architecture logic of TG68KdotC_Kernel is
 	signal setopcode			: bit;
 	signal decodeOPC			: bit;
 	signal prefix				: bit;	-- MOVES and 030 MMU opcodes: replace the opcode using the extension word
+	signal addr_err			: std_logic;	-- 68EC030: the opcode was fetched from an odd address
 	signal prefixed			: bit;	-- the running instruction came from such a prefix, it leaves the flags alone
 	signal execOPC				: bit;
 	signal execOPC_ALU		: bit;
@@ -914,11 +915,17 @@ PROCESS (clk)
 				
 				IF writePC='1' THEN
 					data_write_tmp <= TG68_PC;
-				ELSIF exec(writePC_add)='1' AND rte_format_error='1' THEN
+				ELSIF exec(writePC_add)='1' AND (rte_format_error='1' OR addr_err='1') THEN
 					data_write_tmp <= exe_pc;		-- format error: address of the RTE
 				ELSIF exec(writePC_add)='1' THEN
 					data_write_tmp <= TG68_PC_add;
 -- paste and copy form TH	---------	
+				ELSIF micro_state=trap8 THEN	-- frame $A: only the fault address is filled in
+					IF rte_cnt="00010" THEN
+						data_write_tmp <= exe_pc;
+					ELSE
+						data_write_tmp <= (OTHERS => '0');
+					END IF;
 				elsif micro_state=trap00 THEN
 					data_write_tmp <= exe_pc; --TH
 					useStackframe2<='1';
@@ -929,6 +936,8 @@ PROCESS (clk)
 --					if trap_trace='1' or set_exec(opcTRAPV)='1' or Z_error='1' then
 					IF throwaway='1' THEN
 						data_write_tmp(15 downto 0) <= "0001" & trap_vector(11 downto 0);
+					ELSIF addr_err='1' THEN
+						data_write_tmp(15 downto 0) <= "1010" & trap_vector(11 downto 0);
 					ELSIF	useStackframe2='1' THEN
 						-- stack frame format #2
 						data_write_tmp(15 downto 0) <= "0010" & trap_vector(11 downto 0); --TH
@@ -1197,6 +1206,8 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 				TG68_PC <= X"00000004";
 				decodeOPC <= '0';
 				prefixed <= '0';
+				last_opc_pc <= (OTHERS => '0');	-- an odd leftover would raise an address error after reset
+				addr_err <= '0';
 				endOPC <= '0';
 				TG68_PC_word <= '0';
 				execOPC <= '0';
@@ -1370,12 +1381,18 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 							opcode <= last_opc_read(15 downto 0);
 							exe_pc <= last_opc_pc;--TH
 						END IF;
+						addr_err <= '0';
+						IF cpu030='1' AND ((state="00" AND tg68_pc(0)='1') OR (state/="00" AND last_opc_pc(0)='1')) THEN
+							addr_err <= '1';
+							opcode <= X"4E71";		--nop
+						END IF;
 						nextpass <= '0';
 						prefixed <= '0';
 					ELSIF setinterrupt='1' OR setopcode='1' THEN
 						opcode <= X"4E71";		--nop
 						nextpass <= '0';
 						prefixed <= '0';
+						addr_err <= '0';
 					ELSIF prefix='1' THEN
 						-- The extension word is on the bus. Continue with an ordinary
 						-- instruction that has the same operand, decoded in the next cycle.
@@ -1611,7 +1628,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 -----------------------------------------------------------------------------
 -- decode opcode
 -----------------------------------------------------------------------------
-PROCESS (clk, prefixed, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
+PROCESS (clk, prefixed, addr_err, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
@@ -1710,9 +1727,15 @@ PROCESS (clk, prefixed, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, mi
 			END IF;
 			setstate <= "01";
 		END IF;	
+		IF decodeOPC='1' AND addr_err='1' THEN
+			trap_addr_error <= '1';
+			trapmake <= '1';
+		END IF;
 		IF trapmake='1' AND trapd='0' THEN
 			IF cpu(1)='1' AND (trap_trapv='1' OR set_Z_error='1' OR exec(trap_chk)='1') THEN
 				next_micro_state <= trap00;
+			ELSIF trap_addr_error='1' THEN
+				next_micro_state <= trap8;
 			else
 				next_micro_state <= trap0;
 			end if;
@@ -3924,6 +3947,16 @@ PROCESS (clk, prefixed, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, mi
 					setstate <= "11";
 					datatype <= "10";
 ------------------------------------
+				WHEN trap8 =>           -- 68EC030 address error, upper 6 longwords of frame $A
+					set(presub) <= '1';
+					setstackaddr <='1';
+					setstate <= "11";
+					datatype <= "10";
+					IF rte_cnt="00000" THEN
+						next_micro_state <= trap0;
+					ELSE
+						next_micro_state <= trap8;
+					END IF;
 				WHEN trap0 =>		-- TRAP
 					set(presub) <= '1';
 					setstackaddr <='1';
@@ -4301,7 +4334,9 @@ PROCESS (clk, prefixed, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, mi
 			when "1011" => rte_cnt <= "10100";	-- $B: 46 words
 			when others => rte_cnt <= "00000";
 		  end case;
-		elsif micro_state=rte5 then
+		elsif trap_addr_error='1' then
+		  rte_cnt <= "00101";
+		elsif micro_state=rte5 or micro_state=trap8 then
 		  rte_cnt <= rte_cnt-1;
 		end if;
 
