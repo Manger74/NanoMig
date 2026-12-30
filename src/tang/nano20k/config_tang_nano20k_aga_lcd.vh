@@ -10,6 +10,7 @@
 `define ENABLE_FASTMEM_5_5MB
 `define INTERNAL_COMPANION
 `define ENABLE_IDE
+`define FLASH_CLK28
 `define ENABLE_TG68K
 `define ENABLE_AGA
 `define CPU_SLOW14

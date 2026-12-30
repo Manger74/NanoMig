@@ -11,6 +11,7 @@
 `define ENABLE_FASTMEM_5_5MB
 `define INTERNAL_COMPANION
 `define ENABLE_IDE
+`define FLASH_CLK28
 `define ENABLE_LCD
 `define LCD_R 5
 `define LCD_G 6
