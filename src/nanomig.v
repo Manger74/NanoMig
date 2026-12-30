@@ -201,6 +201,7 @@ end
 wire  [1:0] cpu_state;
 wire        cpu_clkena;
 wire  [4:0] cpu_cacr;
+wire        cpu_cache_inhibit;
 wire [31:0] cpu_nmi_addr;
 
 wire  [2:0] chip_ipl;
@@ -329,6 +330,7 @@ cpu_wrapper cpu_wrapper
 	.cpustate     (cpu_state       ),
 	.cpu_clkena   (cpu_clkena      ),
 	.cacr         (cpu_cacr        ),
+	.cache_inhibit(cpu_cache_inhibit),
 	.nmi_addr     (cpu_nmi_addr    )
 );
 
@@ -439,7 +441,7 @@ cpu_cache_new #(
   .clk            (clk_sys),
   .rst            (!cpu_rst),
   .cpu_cache_ctrl (cpu_cacr),
-  .cache_inhibit  (1'b0),
+  .cache_inhibit  (cpu_cache_inhibit),
   .cpu_cs         (cache_cs),
   .cpu_adr        (ram_addr[CACHE_ADDR_WIDTH-1:1]),
   .cpu_bs         ({~ram_uds, ~ram_lds}),

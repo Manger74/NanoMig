@@ -95,6 +95,7 @@ module cpu_wrapper
 
 	output reg [1:0]  cpustate,
 	output reg [4:0]  cacr,
+	output reg        cache_inhibit, // 68EC030 access control registers: do not cache this access
 	output reg [31:0] nmi_addr,
 	output		  cpu_clkena  // the tg68k advances on this enable (bus handshake consumption)
 );
@@ -257,6 +258,7 @@ always @* begin
 		cpu_dout     = cpu_dout_p;
 		cpustate     = cpustate_p;
 		cacr         = cacr_p;
+		cache_inhibit = ci_p;
 `ifdef ENABLE_ENABLE
 `ifndef CHIPRAM_CACHE
 		// prevent chipram access through cache
@@ -304,6 +306,7 @@ always @* begin
 			default: cpustate = 2'b01;  // internal
 		endcase
 		cacr         = 5'b00011; // both caches on
+		cache_inhibit = 1'b0;
 		vbr          = 0;
 		wr           = wr_o;
 		uds_in       = uds_o;
@@ -357,6 +360,7 @@ wire [15:0] cpu_dout_p;
 wire [31:0] cpu_addr_p;
 wire  [1:0] cpustate_p;
 wire  [4:0] cacr_p;
+wire        ci_p;
 wire [31:0] vbr_p;
 wire        wr_p;
 wire        uds_p;
@@ -447,6 +451,7 @@ cpu_inst_p
   .skipFetch(skip_fetch_i),
   .regin_out(),
   .CACR_out(cacr_p),
+  .CI_out(ci_p),
   .VBR_out(vbr_p)
 );
 `endif

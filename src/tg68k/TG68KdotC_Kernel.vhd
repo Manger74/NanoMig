@@ -146,6 +146,7 @@ entity TG68KdotC_Kernel is
 		skipFetch				: out std_logic;
 		regin_out				: out std_logic_vector(31 downto 0);
 		CACR_out					: out std_logic_vector( 4 downto 0);	-- FD, clear, FI, data cache enable, instruction cache enable
+		CI_out					: out std_logic;	-- 68EC030: AC0/AC1 inhibit caching of this access
 		VBR_out					: out std_logic_vector(31 downto 0)
 		);
 end TG68KdotC_Kernel;
@@ -240,6 +241,21 @@ architecture logic of TG68KdotC_Kernel is
 	signal prefix				: bit;	-- MOVES and 030 MMU opcodes: replace the opcode using the extension word
 	signal trace_t0			: std_logic;	-- 68EC030: the running instruction is traced if it changes the program flow
 	signal addr_err			: std_logic;	-- 68EC030: the opcode was fetched from an odd address
+	-- 68EC030 access control unit
+	signal pm_sel				: std_logic_vector(1 downto 0);	-- register of the running PMOVE: 1=AC0, 2=AC1, 3=ACUSR
+	signal pm_exe				: std_logic_vector(1 downto 0);
+	signal pm_rd				: std_logic;	-- PMOVE register to memory
+	signal pm_rd_exe			: std_logic;
+	signal FC_i					: std_logic_vector(2 downto 0);
+	signal pm_test				: std_logic;	-- PTEST
+	signal pm_data				: std_logic_vector(31 downto 0);
+	signal AC0, AC1			: std_logic_vector(31 downto 0);
+	signal ACUSR_AC			: std_logic;
+	signal ac_fc				: std_logic_vector(2 downto 0);
+	signal ac_test_fc			: std_logic_vector(4 downto 0);	-- PTEST: read, immediate function code, function code
+	signal ac_rd				: std_logic;
+	signal ac0_match			: std_logic;
+	signal ac1_match			: std_logic;
 	signal prefixed			: bit;	-- the running instruction came from such a prefix, it leaves the flags alone
 	signal execOPC				: bit;
 	signal execOPC_ALU		: bit;
@@ -956,7 +972,7 @@ PROCESS (clk)
 				ELSIF exec(get_ea_now)='1' AND ea_only='1' THEN		-- ist for pea
 					data_write_tmp <= addr;
 				ELSIF execOPC='1' THEN
-					data_write_tmp <= ALUout;
+					data_write_tmp <= ALUout OR pm_data;
 				ELSIF (exec_DIRECT='1' AND state="10") THEN
 					data_write_tmp <= data_read;
 					IF  exec(movepl)='1' THEN
@@ -1254,6 +1270,8 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 					
 					exe_datatype <= set_datatype;
 					exe_opcode <= opcode;
+					pm_exe <= pm_sel;
+					pm_rd_exe <= pm_rd;
 
 					if(trap_berr='0') then
 						make_berr <= (berr OR make_berr);
@@ -1301,10 +1319,10 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 						alu_bf_ffo_offset <= bf_full_offset+bf_width+1;
 					END IF;
 					memread <= "1111";
-					FC(1) <= NOT setstate(1) OR (PCbase AND NOT setstate(0));
-					FC(0) <= setstate(1) AND (NOT PCbase OR setstate(0));
+					FC_i(1) <= NOT setstate(1) OR (PCbase AND NOT setstate(0));
+					FC_i(0) <= setstate(1) AND (NOT PCbase OR setstate(0));
 					IF interrupt='1' THEN
-						FC(1 downto 0) <= "11";
+						FC_i(1 downto 0) <= "11";
 					END IF;	
 					
 					IF state="11" THEN
@@ -1318,7 +1336,7 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 						addrvalue <= '0';
 					ELSIF execOPC='1' AND exec_write_back='1' THEN
 						state <= "11";
-						FC(1 downto 0) <= "01";
+						FC_i(1 downto 0) <= "01";
 						memmask <= wbmemmask;
 						addrvalue <= '0';
 					ELSE	
@@ -1389,10 +1407,14 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 						END IF;
 						nextpass <= '0';
 						prefixed <= '0';
+						pm_sel <= "00";
+						pm_test <= '0';
 					ELSIF setinterrupt='1' OR setopcode='1' THEN
 						opcode <= X"4E71";		--nop
 						nextpass <= '0';
 						prefixed <= '0';
+						pm_sel <= "00";
+						pm_test <= '0';
 						addr_err <= '0';
 					ELSIF prefix='1' THEN
 						-- The extension word is on the bus. Continue with an ordinary
@@ -1418,6 +1440,17 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 						ELSE									-- PMOVE <ea>,reg PTEST PLOAD PFLUSH -> TST
 							opcode(15 downto 6) <= "01001010" & NOT (data_read(14) AND data_read(13)) & (data_read(14) AND data_read(13));
 						END IF;
+						IF opcode(15)='1' AND opcode(5 downto 3)/="000" THEN
+							pm_rd <= data_read(9);
+							IF data_read(15 downto 11)="00001" THEN
+								pm_sel <= data_read(10) & NOT data_read(10);	-- AC0, AC1
+							ELSIF data_read(15 downto 13)="011" THEN
+								pm_sel <= "11";								-- ACUSR
+							ELSIF data_read(15 downto 13)="100" THEN
+								pm_test <= '1';
+							END IF;
+						END IF;
+						ac_test_fc <= data_read(9) & data_read(4) & data_read(2 downto 0);
 						nextpass <= '0';
 						prefixed <= '1';
 					ELSE
@@ -1554,7 +1587,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 		
 		IF rising_edge(clk) THEN
 			IF Reset='1' THEN
-				FC(2) <= '1';
+				FC_i(2) <= '1';
 				SVmode <= '1';
 				preSVmode <= '1';
 				FlagsSR <= "00100111";
@@ -1584,7 +1617,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				IF set(changeMode)='1' THEN
 					preSVmode <= NOT preSVmode;
 					FlagsSR(5) <= NOT preSVmode;
-					FC(2) <= NOT preSVmode;
+					FC_i(2) <= NOT preSVmode;
 				END IF;
 				IF micro_state=trap3 THEN
 					FlagsSR(7) <= '0';
@@ -1605,19 +1638,19 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 					IF cpu030='1' THEN
 						FlagsSR(4) <= MSPmode;	-- a throwaway frame may have changed the stack
 					END IF;
-					FC(2) <= '1';
+					FC_i(2) <= '1';
 				END IF;	
 				IF interrupt='1' AND trap_interrupt='1' THEN
 					FlagsSR(2 downto 0) <=rIPL_nr;
 				END IF;	
 				IF exec(to_SR)='1' THEN
 					FlagsSR(7 downto 0) <= SRin;	--SR
-					FC(2) <= SRin(5);
+					FC_i(2) <= SRin(5);
 				ELSIF exec(update_FC)='1' THEN
-					FC(2) <= FlagsSR(5);
+					FC_i(2) <= FlagsSR(5);
 				END IF;
 				IF interrupt='1' THEN
-					FC(2) <= '1';
+					FC_i(2) <= '1';
 				END IF;	
 				IF cpu(1)='0' THEN
 					FlagsSR(4) <= '0';
@@ -4321,6 +4354,57 @@ PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, 
 			END CASE;
 		IF prefixed='1' THEN
 			set(no_Flags) <= '1';
+		END IF;
+	END PROCESS;
+
+-----------------------------------------------------------------------------
+-- 68EC030 access control unit
+-----------------------------------------------------------------------------
+-- AC0/AC1: base 31-24, mask 23-16, E 15, CI 10, R/W 9, RWM 8, FC base 6-4, FC mask 2-0
+	FC <= FC_i;
+	-- function code of PTEST: immediate, DFC or SFC (Dn is not supported)
+	ac_fc <= FC_i WHEN pm_test='0' ELSE ac_test_fc(2 downto 0) WHEN ac_test_fc(3)='1' ELSE DFC WHEN ac_test_fc(0)='1' ELSE SFC;
+	ac_rd <= ac_test_fc(4) WHEN pm_test='1' ELSE NOT (state(1) AND state(0));
+	ac0_match <= '1' WHEN AC0(15)='1' AND ((addr(31 downto 24) XOR AC0(31 downto 24)) AND NOT AC0(23 downto 16))=X"00" AND
+	             ((ac_fc XOR AC0(6 downto 4)) AND NOT AC0(2 downto 0))="000" AND (AC0(8)='1' OR AC0(9)=ac_rd) ELSE '0';
+	ac1_match <= '1' WHEN AC1(15)='1' AND ((addr(31 downto 24) XOR AC1(31 downto 24)) AND NOT AC1(23 downto 16))=X"00" AND
+	             ((ac_fc XOR AC1(6 downto 4)) AND NOT AC1(2 downto 0))="000" AND (AC1(8)='1' OR AC1(9)=ac_rd) ELSE '0';
+
+PROCESS (pm_exe, pm_rd_exe, AC0, AC1, ACUSR_AC)
+	BEGIN
+		pm_data <= (OTHERS => '0');
+		IF pm_rd_exe='1' THEN
+			CASE pm_exe IS
+				WHEN "01" => pm_data <= AC0;
+				WHEN "10" => pm_data <= AC1;
+				WHEN "11" => pm_data(6) <= ACUSR_AC;
+				WHEN OTHERS => NULL;
+			END CASE;
+		END IF;
+	END PROCESS;
+
+PROCESS (clk)
+	BEGIN
+		IF rising_edge(clk) THEN
+			CI_out <= (ac0_match AND AC0(10)) OR (ac1_match AND AC1(10));
+			IF Reset='1' THEN
+				AC0 <= (OTHERS => '0');
+				AC1 <= (OTHERS => '0');
+				ACUSR_AC <= '0';
+				CI_out <= '0';
+			ELSIF clkena_lw='1' THEN
+				IF pm_test='1' AND state="10" THEN
+					ACUSR_AC <= ac0_match OR ac1_match;
+				END IF;
+				IF execOPC='1' AND pm_rd_exe='0' THEN
+					CASE pm_exe IS
+						WHEN "01" => AC0 <= OP2out AND X"FFFF8777";
+						WHEN "10" => AC1 <= OP2out AND X"FFFF8777";
+						WHEN "11" => ACUSR_AC <= OP2out(6);
+						WHEN OTHERS => NULL;
+					END CASE;
+				END IF;
+			END IF;
 		END IF;
 	END PROCESS;
 
