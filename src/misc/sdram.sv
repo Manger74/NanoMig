@@ -302,6 +302,10 @@ always @(posedge clk) begin
   case (state)
     STATE_INIT: begin
       sdram_port <= PORT_IDLE;
+      // LOAD_MODE needs bank address 0. Without this sd_ba still has its
+      // power up value here, and that is 1 for flip flops with a set input,
+      // which the constant bank 3 of the flicker fixer buffer may result in.
+      sd_ba      <= 2'b00;
       refreshcnt <= SYNC_CYCLES_PER_REFRESH[REFRESHCNT_MAX_WIDTH-1:0];
 
       if (init_counter == CLOCK_CYCLES_UNTIL_INIT_PRECHARGE[INIT_COUNTER_WIDTH-1:0]) begin

@@ -29,6 +29,7 @@ reg [31:0] mem [0:2097151] /*verilator public_flat_rw*/;
 
 reg [10:0] row [0:3];
 reg [3:0]  blen;         // mode register burst length in words (1/2/4/8)
+reg	   mode_ok = 1'b0;  // no read data until the mode register has been set
 
 wire [2:0] command = {ras_n, cas_n, we_n};
 localparam CMD_ACTIVE    = 3'b011;
@@ -67,7 +68,13 @@ always @(posedge clk) begin
 
    if (!cs_n) begin
       case (command)
-	CMD_LOAD_MODE: blen <= 4'd1 << addr[2:0];
+	// the mode register is only written with bank address 0, everything
+	// else is reserved: keep the mode the chip had before
+	CMD_LOAD_MODE: if (ba == 2'b00) begin
+	   blen <= 4'd1 << addr[2:0];
+	   mode_ok <= 1'b1;
+	end
+	else $display("sdr_chip_model: LOAD MODE with ba = %b ignored", ba);
 	CMD_ACTIVE:    row[ba] <= addr;
 	CMD_READ: begin
 	   d0    <= mem[col_addr];
@@ -89,6 +96,6 @@ always @(posedge clk) begin
    end
 end
 
-assign dq = v1 ? d1 : 32'hzzzzzzzz;
+assign dq = (v1 && mode_ok) ? d1 : 32'hzzzzzzzz;
 
 endmodule
