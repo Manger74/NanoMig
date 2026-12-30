@@ -1628,7 +1628,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 -----------------------------------------------------------------------------
 -- decode opcode
 -----------------------------------------------------------------------------
-PROCESS (clk, prefixed, addr_err, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
+PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, exe_condition, nextpass, micro_state, decodeOPC, state, setexecOPC, Flags, FlagsSR, direct_data, build_logical,
 		 build_bcd, set_Z_error, trapd, movem_run, last_data_read, set, set_V_Flag, z_error, trap_trace, trap_interrupt,
 		 SVmode, preSVmode, stop, long_done, ea_only, setstate, addrvalue, execOPC, exec_write_back, exe_datatype,
 		 datatype, interrupt, c_out, trapmake, rot_cnt, brief, addr, trap_trapv, last_data_in, use_VBR_Stackframe,
