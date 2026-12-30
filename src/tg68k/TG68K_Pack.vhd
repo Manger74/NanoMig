@@ -165,6 +165,7 @@ package TG68K_Pack is
 		sndOPC					: in std_logic_vector(15 downto 0);
 		last_data_read			: in std_logic_vector(15 downto 0);
 		data_read				: in std_logic_vector(15 downto 0);
+		rte_ccr					: in std_logic_vector(4 downto 0);
 		FlagsSR					: in std_logic_vector(7 downto 0);
 		micro_state				: in micro_states;  
 		bf_ext_in				: in std_logic_vector(7 downto 0);

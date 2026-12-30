@@ -451,6 +451,7 @@ ALU: TG68K_ALU
 		sndOPC => sndOPC,						--: in std_logic_vector(15 downto 0);
 		last_data_read => last_data_read(15 downto 0),	--: in std_logic_vector(31 downto 0);
 		data_read => data_read(15 downto 0),		 		--: in std_logic_vector(31 downto 0);
+		rte_ccr => rte_ccr,
 		FlagsSR => FlagsSR,					--: in std_logic_vector(7 downto 0);
 		micro_state => micro_state,		--: in micro_states;  
 		bf_ext_in => bf_ext_in,

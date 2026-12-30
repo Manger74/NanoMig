@@ -64,6 +64,7 @@ generic(
 		sndOPC					: in std_logic_vector(15 downto 0);
 		last_data_read			: in std_logic_vector(15 downto 0);
 		data_read				: in std_logic_vector(15 downto 0);
+		rte_ccr					: in std_logic_vector(4 downto 0);	-- CCR before the RTE
 		FlagsSR					: in std_logic_vector(7 downto 0);
 		micro_state				: in micro_states;  
 		bf_ext_in				: in std_logic_vector(7 downto 0);
@@ -1025,6 +1026,9 @@ PROCESS (clk, Reset, exe_opcode, exe_datatype, Flags, last_data_read, OP2out, fl
 				IF exec(directCCR)='1' THEN
 					Flags(7 downto 0) <= data_read(7 downto 0);
 				END IF;	
+				IF micro_state=rte7 THEN		-- RTE format error: undo loading the CCR
+					Flags(4 downto 0) <= rte_ccr;
+				END IF;
 				
 				IF exec(opcROT)='1' AND decodeOPC='0' THEN
 					asl_VFlag <= ((set_flags(3) XOR rot_rot) OR asl_VFlag);	
