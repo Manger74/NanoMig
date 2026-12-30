@@ -760,7 +760,7 @@ PROCESS (opcode, rf_source_addrd, brief, movec_isp, setstackaddr, dest_hbits, de
 	BEGIN
 		IF exec(movem_action) ='1' THEN
 			rf_dest_addr <= rf_source_addrd;
-		ELSIF set(briefext)='1' AND movec_isp='1' AND opcode(0)='1' THEN		-- movec Rn,ISP
+		ELSIF set(briefext)='1' AND movec_isp='1' AND opcode(15 downto 7)="010011100" AND opcode(0)='1' THEN		-- movec Rn,ISP (not an indexed address)
 			rf_dest_addr <= "1111";
 		ELSIF set(briefext)='1' THEN
 			rf_dest_addr <= brief(15 downto 12);
@@ -802,7 +802,7 @@ PROCESS (opcode, brief, movec_isp, movem_presub, movem_regaddr, source_lowbits, 
 			ELSE
 				rf_source_addr <= movem_regaddr;
 			END IF; 
-		ELSIF set(briefext)='1' AND movec_isp='1' THEN
+		ELSIF set(briefext)='1' AND movec_isp='1' AND opcode(15 downto 7)="010011100" THEN
 			IF opcode(0)='1' THEN		-- movec Rn,ISP
 				rf_source_addr <= brief(15 downto 12);
 			ELSE								-- movec ISP,Rn
