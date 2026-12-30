@@ -333,7 +333,8 @@ wire 	   osd_drive_sounds;   	// 0 = disabled, 1 = enabled
 wire [7:0] osd_lcd_v_pos;       // -20 .. 20 vertical offset for lcd adjustment
 `endif
 `ifdef ENABLE_FLICKER_FIXER
-wire       osd_flicker_fixer;   // 0 = disabled, 1 = enabled
+wire       osd_flicker_fixer;       // 0 = disabled, 1 = enabled, used after a reset
+wire       osd_flicker_fixer_live;  // 0 = off, 1 = on, used immediately
 
 // flicker fixer field buffer jobs between Amber (28MHz) and sdram (85MHz)
 wire [6:0]  ff_len;
@@ -795,6 +796,7 @@ sysctrl #(
 `endif
 `ifdef ENABLE_FLICKER_FIXER
 	.system_flicker_fixer(osd_flicker_fixer),
+	.system_flicker_fixer_live(osd_flicker_fixer_live),
 `endif
         .int_out_n(spi_io_intn),
 `ifdef ENABLE_NANOPORT
@@ -1146,6 +1148,7 @@ nanomig nanomig
 `ifdef ENABLE_FLICKER_FIXER
  ,
  .ff_en(osd_flicker_fixer),
+ .ff_live(osd_flicker_fixer_live),
  .clk_mem(clk_85m),
  .ff_len(ff_len),
  .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),

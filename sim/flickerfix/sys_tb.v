@@ -1,6 +1,6 @@
 //
 // sys_tb.v - Amber + flickerfix + sdram.sv + sdr_chip_model
-// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1] [CS_PS] [AD_PS]
+// usage: ./sys_run.sh [FF_EN] [CHIP_PCT] [BURST] [SYNC_DLY] [P2_BANK1] [CS_PS] [AD_PS] [LIVE]
 //
 // - PAL interlace video with a static frame, checked as in ff_tb.v
 // - port 1 (chipset): random reads/writes to chip ram in CHIP_PCT % of the
@@ -19,7 +19,9 @@ parameter FF_EN    = 1;
 parameter CHIP_PCT = 45;
 parameter BURST    = 0;     // CHIP48_BURST: 1 = burst 4 mode register (020/aga)
 parameter SYNC_DLY = 3;
-parameter FIELDS   = 6;
+parameter LIVE     = 0;     // 1 = switch the fixer off and on again in the middle of a field
+parameter FIELDS   = LIVE ? 11 : 6;
+parameter CHECK    = LIVE ? 8 : 3;  // first field to be checked
 parameter CS_PS    = 0;     // routing delay of p2_cs in ps
 parameter AD_PS    = 0;     // routing delay of the other port 2 signals in ps
 parameter P2_BANK1 = 1;   // port 2 also in sdram bank 1 ($200000), not only next to the field buffer
@@ -65,6 +67,14 @@ wire [11:0] pix = {y[8:0], p[2:0]};
 wire [3:0] r, g, b;
 wire ohs, ovs;
 wire [6:0] ff_len;
+
+// live switch (osd), off in field 3, on again in field 5
+reg live = 1;
+reg off_use = 0;   // weaved pixels while off
+always @(posedge clk28) if (LIVE) begin
+  live <= !((field == 3 && row > 251) || field == 4 || (field == 5 && row < 333));
+  if (field == 4 && row > 5 && amber.ff.pix_use) off_use <= 1;
+end
 wire ff_rd_req, ff_wr_req, ff_rd_ack, ff_wr_ack, rb_we;
 wire [16:0] ff_rd_addr, ff_wr_addr;
 wire [9:0] ff_rd_idx, ff_wr_idx, wb_addr, rb_addr;
@@ -76,7 +86,7 @@ Amber amber (
   .red_in(pix[11:8]), .green_in(pix[7:4]), .blue_in(pix[3:0]),
   ._hsync_in(hs_n), ._vsync_in(vs_n),
   .red_out(r), .green_out(g), .blue_out(b), ._hsync_out(ohs), ._vsync_out(ovs),
-  .ff_en(FF_EN[0]), .ff_len(ff_len),
+  .ff_en(FF_EN[0] && live), .ff_len(ff_len),
   .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
   .ff_wr_req(ff_wr_req), .ff_wr_addr(ff_wr_addr), .ff_wr_idx(ff_wr_idx), .ff_wr_ack(ff_wr_ack),
   .clk_mem(clk85), .ff_wb_addr(wb_addr), .ff_wb_q(wb_q),
@@ -293,7 +303,7 @@ task finish_check;
   integer f, rr, bad;
   begin
     bad = 0;
-    for (f = 3; f < FIELDS; f = f + 1)
+    for (f = CHECK; f < FIELDS; f = f + 1)
       for (rr = 2*(K0+2); rr < 610; rr = rr + 1)
         if (yf[f][rr] < 0 || (FF_EN && (yf[f][rr+1] != ((yf[f][rr] + 1) & 511) || yf[f][rr] != yf[f-1][rr]))) begin
           bad = bad + 1;
@@ -304,7 +314,8 @@ task finish_check;
     $display("  cpu total=%0d start=%0d", c2_n, c2_start);
     $display("  chip accesses=%0d cpu accesses/field=%0d data+timing errors=%0d",
              c1_n, (c2_n - c2_start) / (FIELDS - 2), errors);
-    if (bad == 0 && errors == 0) $display("PASS"); else $display("FAIL");
+    if (LIVE) $display("  live switch: weaved pixels while off: %0d", off_use);
+    if (bad == 0 && errors == 0 && !off_use) $display("PASS"); else $display("FAIL");
     $finish;
   end
 endtask
