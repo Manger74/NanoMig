@@ -20,7 +20,7 @@ module cpu_cache_new #(
   // system
   input             clk,            // clock
   input             rst,            // cache reset
-  input       [3:0] cpu_cache_ctrl, // CPU cache control
+  input       [4:0] cpu_cache_ctrl, // CPU cache control: freeze data, clear, freeze instr, enable data, enable instr
   input             cache_inhibit,  // cache inhibit
 
   // cpu
@@ -95,8 +95,10 @@ reg         sdr_sm_dlru;
 
 // cpu cache control
 reg         cc_clr_r;
-wire        cpu_cache_enable;
-reg         cc_en;
+reg         cc_en_i;
+reg         cc_en_d;
+reg         cc_fr_i;
+reg         cc_fr_d;
 reg         cc_clr;
 // cpu address
 wire  [1:0] cpu_adr_blk;
@@ -232,16 +234,15 @@ always @ (posedge clk) begin
 	end
 end
 
-assign cpu_cache_enable = cpu_cache_ctrl[0];
-//assign cpu_cache_freeze = cpu_cache_ctrl[1];
 
 always @ (posedge clk) begin
 	if (rst) begin
-		cc_en  <= 1'b0;
-		//cc_fr  <= 1'b0;
+		{cc_en_i, cc_en_d, cc_fr_i, cc_fr_d} <= 4'b0000;
 	end else if (!cpu_cs) begin
-		cc_en  <= cpu_cache_enable;
-		//cc_fr  <= cpu_cache_freeze;
+		cc_en_i <= cpu_cache_ctrl[0];
+		cc_en_d <= cpu_cache_ctrl[1];
+		cc_fr_i <= cpu_cache_ctrl[2];
+		cc_fr_d <= cpu_cache_ctrl[4];
 	end
 end
 
@@ -320,28 +321,28 @@ always @ (posedge clk) begin
       end
       CPU_SM_READ : begin
         // on hit update LRU flag in tag memory
-        if (cc_en && itag0_match && itag0_valid) begin
+        if (cc_en_i && itag0_match && itag0_valid) begin
           // data is already in instruction cache way 0
           cpu_dat_r <= idram0_cpu_dat_r;
           cpu_ack <= 1'b1;
           cpu_sm_itag_we <= 1'b1;
           cpu_sm_tag_dat_w <= {1'b0, itram_cpu_dat_r[38:0]};
           cpu_sm_state <= CPU_SM_WAIT;
-        end else if (cc_en && itag1_match && itag1_valid) begin
+        end else if (cc_en_i && itag1_match && itag1_valid) begin
           // data is already in instruction cache way 1
           cpu_dat_r <= idram1_cpu_dat_r;
           cpu_ack <= 1'b1;
           cpu_sm_itag_we <= 1'b1;
           cpu_sm_tag_dat_w <= {1'b1, itram_cpu_dat_r[38:0]};
           cpu_sm_state <= CPU_SM_WAIT;
-        end else if (cc_en && dtag0_match && dtag0_valid) begin
+        end else if (cc_en_d && dtag0_match && dtag0_valid) begin
           // data is already in data cache way 0
           cpu_dat_r <= ddram0_cpu_dat_r;
           cpu_ack <= 1'b1;
           cpu_sm_dtag_we <= 1'b1;
           cpu_sm_tag_dat_w <= {1'b0, dtram_cpu_dat_r[38:0]};
           cpu_sm_state <= CPU_SM_WAIT;
-        end else if (cc_en && dtag1_match && dtag1_valid) begin
+        end else if (cc_en_d && dtag1_match && dtag1_valid) begin
           // data is already in data cache way 1
           cpu_dat_r <= ddram1_cpu_dat_r;
           cpu_ack <= 1'b1;
@@ -367,8 +368,8 @@ always @ (posedge clk) begin
           // read data to cpu
           cpu_dat_r <= sdr_dat_r;
           cpu_ack <= 1'b1;
-          if (cache_inhibit) begin
-            // don't update cache if caching is inhibited
+          if (cache_inhibit || (cpu_ir ? cc_fr_i : cc_fr_d)) begin
+            // don't update cache if caching is inhibited or the cache is frozen
             cpu_sm_state <= CPU_SM_FILLW;
           end else begin
             // update tag ram

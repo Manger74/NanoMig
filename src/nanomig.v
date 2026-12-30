@@ -200,7 +200,7 @@ end
 
 wire  [1:0] cpu_state;
 wire        cpu_clkena;
-wire  [3:0] cpu_cacr;
+wire  [4:0] cpu_cacr;
 wire [31:0] cpu_nmi_addr;
 
 wire  [2:0] chip_ipl;

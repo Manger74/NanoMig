@@ -145,7 +145,7 @@ entity TG68KdotC_Kernel is
 -- for debug
 		skipFetch				: out std_logic;
 		regin_out				: out std_logic_vector(31 downto 0);
-		CACR_out					: out std_logic_vector( 3 downto 0);
+		CACR_out					: out std_logic_vector( 4 downto 0);	-- FD, clear, FI, data cache enable, instruction cache enable
 		VBR_out					: out std_logic_vector(31 downto 0)
 		);
 end TG68KdotC_Kernel;
@@ -238,6 +238,7 @@ architecture logic of TG68KdotC_Kernel is
 	signal setopcode			: bit;
 	signal decodeOPC			: bit;
 	signal prefix				: bit;	-- MOVES and 030 MMU opcodes: replace the opcode using the extension word
+	signal trace_t0			: std_logic;	-- 68EC030: the running instruction is traced if it changes the program flow
 	signal addr_err			: std_logic;	-- 68EC030: the opcode was fetched from an odd address
 	signal prefixed			: bit;	-- the running instruction came from such a prefix, it leaves the flags alone
 	signal execOPC				: bit;
@@ -1560,9 +1561,15 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				MSPmode <= '0';
 				throwaway <= '0';
 				make_trace <= '0';
+				trace_t0 <= '0';
 			ELSIF clkena_lw = '1' THEN
 				IF setopcode='1' THEN
 					make_trace <= FlagsSR(7);
+					trace_t0 <= cpu030 AND FlagsSR(6);
+				ELSIF trace_t0='1' AND (TG68_PC_brw='1' OR exec(directPC)='1' OR exec(ea_to_pc)='1' OR exec(to_SR)='1') THEN
+					make_trace <= '1';
+				END IF;
+				IF setopcode='1' THEN
 					IF set(changeMode)='1' THEN
 						SVmode <= NOT SVmode; 
 					ELSE
@@ -1571,6 +1578,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				END IF;
 				IF trap_berr='1' OR trap_illegal='1' OR trap_addr_error='1' OR trap_priv='1' OR trap_1010='1' OR trap_1111='1' THEN
 					make_trace <= '0';
+					trace_t0 <= '0';
 					FlagsSR(7) <= '0';
 				END IF;
 				IF set(changeMode)='1' THEN
@@ -1580,6 +1588,10 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				END IF;
 				IF micro_state=trap3 THEN
 					FlagsSR(7) <= '0';
+					FlagsSR(6) <= FlagsSR(6) AND NOT cpu030;
+				END IF;
+				IF interrupt='1' OR trapmake='1' THEN
+					trace_t0 <= '0';
 				END IF;
 				IF trap_trace='1' AND state="10" THEN
 					make_trace <= '0';
@@ -4376,7 +4388,7 @@ PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, 
 		  when X"001" => DFC <= reg_QA(2 downto 0); -- DFC -- 68010+
 		  when X"002" =>  -- 68020+
 			CACR    <= reg_QA(3 downto 0);
-			CACR(3) <= reg_QA(3) or (cpu030 and reg_QA(11));	-- 030: CI or CD -> cache clear
+			CACR(3) <= reg_QA(3) or (cpu030 and (reg_QA(2) or reg_QA(10) or reg_QA(11)));	-- 030: CI, CD, CEI or CED -> clear everything
 			CACR030 <= reg_QA(13 downto 0) and "11001100010011";	-- 030 R/W bits WA,DBE,FD,ED,IBE,FI,EI ($3313)
 		  when X"800" => NULL; -- USP -- 68010+
 		  when X"801" => VBR <= reg_QA; -- 68010+
@@ -4414,7 +4426,12 @@ PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, 
 	end case;
   end process;
 
-  CACR_out <= CACR;
+  -- 68020: one enable bit for both caches, no freeze
+  CACR_out(0) <= CACR(0);
+  CACR_out(1) <= CACR030(8) when cpu030='1' else CACR(0);
+  CACR_out(2) <= CACR030(1) and cpu030;
+  CACR_out(3) <= CACR(3);
+  CACR_out(4) <= CACR030(9) and cpu030;
   VBR_out <= VBR;
 -----------------------------------------------------------------------------
 -- Conditions

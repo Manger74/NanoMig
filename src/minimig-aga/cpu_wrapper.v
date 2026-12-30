@@ -94,7 +94,7 @@ module cpu_wrapper
 `endif
 
 	output reg [1:0]  cpustate,
-	output reg [3:0]  cacr,
+	output reg [4:0]  cacr,
 	output reg [31:0] nmi_addr,
 	output		  cpu_clkena  // the tg68k advances on this enable (bus handshake consumption)
 );
@@ -303,7 +303,7 @@ always @* begin
 			4'b0zz0: cpustate = 2'b11;  // write
 			default: cpustate = 2'b01;  // internal
 		endcase
-		cacr         = 1;
+		cacr         = 5'b00011; // both caches on
 		vbr          = 0;
 		wr           = wr_o;
 		uds_in       = uds_o;
@@ -356,7 +356,7 @@ end
 wire [15:0] cpu_dout_p;
 wire [31:0] cpu_addr_p;
 wire  [1:0] cpustate_p;
-wire  [3:0] cacr_p;
+wire  [4:0] cacr_p;
 wire [31:0] vbr_p;
 wire        wr_p;
 wire        uds_p;
