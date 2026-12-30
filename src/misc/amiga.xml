@@ -206,6 +206,13 @@
 	<listentry label="Standard" value="0"/>
 	<listentry label="Overscan" value="1"/>
 	<listentry label="Wide" value="2"/>
+      <!--END-->
+      <!-- SuperPAL: 800x600 interlaced (PAL, wide window, 600 lines) for the flicker
+           fixer. IS blocks cannot nest, build.tcl sets SUPERPAL for ff with HDMI -->
+      <!--IS SUPERPAL -->
+	<listentry label="SuperPAL" value="3"/>
+      <!--END-->
+      <!--IS HDMI -->
       </list>
       <!--END-->
       <!-- Companion on Pi Pico W: serial port is either a hayes (AT) modem or a PPP server -->

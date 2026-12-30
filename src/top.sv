@@ -1149,6 +1149,7 @@ nanomig nanomig
  ,
  .ff_en(osd_flicker_fixer),
  .ff_live(osd_flicker_fixer_live),
+ .ff_wide(&osd_video_screen),   // SuperPAL: fixed wide PAL timing in Agnus
  .clk_mem(clk_85m),
  .ff_len(ff_len),
  .ff_rd_req(ff_rd_req), .ff_rd_addr(ff_rd_addr), .ff_rd_idx(ff_rd_idx), .ff_rd_ack(ff_rd_ack),
@@ -1473,10 +1474,16 @@ flash (
 `ifdef ENABLE_HDMI
 /* -------------------- HDMI video and audio -------------------- */
 
-wire [7:0] hdmi_offset_x = (osd_video_screen == 2'd2) ? 8'd106 :
+wire [7:0] hdmi_offset_x = osd_video_screen[1] ? 8'd106 :   // wide and SuperPAL
                            (osd_video_screen == 2'd1) ? 8'd138 : 8'd162;
 
+`ifdef ENABLE_FLICKER_FIXER
+// SuperPAL (PAL) starts at Amiga line 12, 27 doubled lines above the others
+// (measured with the test picture: 18 cuts the bottom, 20 the top line)
+wire [6:0] hdmi_offset_y = (&osd_video_screen && display_pal) ? 7'd19 : 7'd46;
+`else
 wire [6:0] hdmi_offset_y = 7'd46;
+`endif
 
 // latch audio, so it's stable during 48khz transfer
 reg [15:0] audio_reg [2]; // 16 bit signed audio for HDMI

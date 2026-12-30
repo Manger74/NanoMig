@@ -134,6 +134,7 @@ module nanomig (
    // flicker fixer field buffer, see minimig/flickerfix.v
    input	 ff_en,           // reserves the buffer memory, taken over by a reset
    input	 ff_live,         // switches the picture at any time
+   input	 ff_wide,         // SuperPAL (800x600): fixed wide PAL timing in Agnus
    input	 clk_mem,	 // sdram clock
    output [6:0]	 ff_len,
    output	 ff_rd_req,
@@ -1634,6 +1635,9 @@ uart_port uart_port (
 
 minimig minimig
 (
+`ifdef ENABLE_FLICKER_FIXER
+	.wide         (ff_wide         ),
+`endif
 	//m68k pins
 	.cpu_address  (chip_addr        ), // M68K address bus
 	.cpu_data     (chip_dout        ), // M68K data bus

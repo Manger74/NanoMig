@@ -314,7 +314,8 @@ wire        ff_wpend = ff_wqS[1] != ff_wr_ack;
 wire        ff_wsel  = !ff_rpend;  // reads first, they are needed for display
 wire [9:0]  ff_off   = ff_wsel ? {1'b0, ff_wcnt, 2'b00} : {ff_rcnt, 3'b000};
 wire [16:0] ff_w     = (ff_wsel ? ff_wr_addr : ff_rd_addr) + {7'd0, ff_off};
-wire [9:0]  ff_i     = (ff_wsel ? ff_wr_idx  : ff_rd_idx ) + ff_off;
+// the jobs start at a line buffer bank ({bank, 9'd0}) and move < 512 words
+wire [9:0]  ff_i     = {ff_wsel ? ff_wr_idx[9] : ff_rd_idx[9], ff_off[8:0]};
 wire [31:0] ff_a32   = {11'd0, FF_BASE | {4'd0, ff_w}};
 
 // column address of beat b (0..7, reads are 8 word aligned)

@@ -48,6 +48,9 @@ module denise (
   input  wire           a1k,            // control EHB chipset feature
   input  wire           ecs,            // enables ECS chipset features
   input  wire           aga,            // enables AGA features
+`ifdef ENABLE_FLICKER_FIXER
+  input  wire           wide,           // 800x600 screen of the flicker fixer
+`endif
   output wire           hires,
   output wire           shres
 );
@@ -140,6 +143,16 @@ always @(posedge clk)
     else
       hpos <= hpos + 9'd1;
   end
+
+// 800x600 screen: the picture (DIW 93..492) wraps into the next line, where
+// the counter restarts at 2. There hpos 2..47 counts as DIW 456..501, so
+// DIWSTOP (border, BRDRBLNK) and sprites work right of DIW 455; the sprite
+// data of the previous line is still loaded.
+`ifdef ENABLE_FLICKER_FIXER
+wire [8:0] hpos_w = wide && hpos < 9'd48 ? hpos + 9'd454 : hpos;
+`else
+wire [8:0] hpos_w = hpos;
+`endif
 
 //--------------------------------------------------------------------------------------
 
@@ -280,7 +293,7 @@ end
 
 always @ (posedge clk) begin
   if (clk7_en) begin
-    if(reset || hpos[8:0]==hdiwstop[8:0])
+    if(reset || hpos_w==hdiwstop[8:0])
       bplxor   <= 8'd0;
 	else if (display_ena)
       bplxor   <= bplcon4[15:8];
@@ -345,9 +358,9 @@ assign deniseid_out = reg_address_in[8:1]==DENISEID[8:1] ? aga ? 16'h00f8 : ecs 
 
 always @(posedge clk)
   if (clk7_en) begin
-    if (hpos[8:0]==hdiwstrt[8:0])
+    if (hpos_w==hdiwstrt[8:0])
       window <= 1;
-    else if (hpos[8:0]==hdiwstop[8:0])
+    else if (hpos_w==hdiwstop[8:0])
       window <= 0;
   end
 
@@ -438,7 +451,7 @@ denise_sprites sprm0
   .c3(c3),
   .aga(aga),
   .reg_address_in(reg_address_in),
-  .hpos(hpos),
+  .hpos(hpos_w),
   .data_in(data_in),
   .chip16_r(chip16_r),
   .chip16_idx(chip16_idx),
@@ -459,7 +472,7 @@ denise_sprites sprm0
   .c3(c3),
   .aga(aga),
   .reg_address_in(reg_address_in),
-  .hpos(hpos),
+  .hpos(hpos_w),
   .data_in(data_in),
   .chip48(chip48),
   .sprena(display_ena | brdsprt),

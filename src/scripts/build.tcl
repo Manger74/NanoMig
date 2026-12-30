@@ -785,6 +785,10 @@ foreach define $defines {
 # the menu then shows "5.5/5MB" instead of "5.5MB".
 if {"ENABLE_FLICKER_FIXER" in $defines} {
     set xml_enable [lsearch -inline -all -not -exact $xml_enable "FASTMEM_5_5MB"]
+    # SuperPAL (Screen menu, 800x600 interlaced) needs the HDMI output
+    if {"ENABLE_HDMI" in $defines} {
+	lappend xml_enable "SUPERPAL"
+    }
 }
 
 # Turbo data needs chipset writes to update cached Chip RAM.
