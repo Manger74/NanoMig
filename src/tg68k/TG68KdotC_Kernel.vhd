@@ -250,9 +250,9 @@ architecture logic of TG68KdotC_Kernel is
 	signal pm_test				: std_logic;	-- PTEST
 	signal pm_data				: std_logic_vector(31 downto 0);
 	signal AC0, AC1			: std_logic_vector(31 downto 0);
-	signal ACUSR_AC			: std_logic;
+	signal ACUSR				: std_logic_vector(15 downto 0);
 	signal ac_fc				: std_logic_vector(2 downto 0);
-	signal ac_test_fc			: std_logic_vector(4 downto 0);	-- PTEST: read, immediate function code, function code
+	signal ac_test_fc			: std_logic_vector(5 downto 0);	-- PTEST: read, function code field
 	signal ac_rd				: std_logic;
 	signal ac0_match			: std_logic;
 	signal ac1_match			: std_logic;
@@ -795,7 +795,7 @@ PROCESS (opcode, rf_source_addrd, brief, movec_isp, setstackaddr, dest_hbits, de
 -----------------------------------------------------------------------------
 -- set source regaddr
 -----------------------------------------------------------------------------
-PROCESS (opcode, brief, movec_isp, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOPC, exec, set, source_2ndLbits, source_2ndHbits, 	source_LDRLbits, source_LDRMbits, last_data_read, source_2ndMbits)
+PROCESS (opcode, brief, pm_test, movec_isp, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOPC, exec, set, source_2ndLbits, source_2ndHbits, 	source_LDRLbits, source_LDRMbits, last_data_read, source_2ndMbits)
 	BEGIN
 		IF exec(movem_action)='1' OR set(movem_action) ='1' THEN
 			IF movem_presub='1' THEN
@@ -819,6 +819,8 @@ PROCESS (opcode, brief, movec_isp, movem_presub, movem_regaddr, source_lowbits, 
 			rf_source_addr <= '0'&last_data_read(2 downto 0);
 		ELSIF source_LDRMbits='1' THEN
 			rf_source_addr <= '0'&last_data_read(8 downto 6);
+		ELSIF pm_test='1' THEN		-- function code of PTEST
+			rf_source_addr <= '0'&opcode(11 downto 9);
 		ELSIF source_lowbits='1' THEN
 			rf_source_addr <= source_areg&opcode(2 downto 0);
 		ELSIF exec(linksp)='1' THEN
@@ -933,8 +935,8 @@ PROCESS (clk)
 				
 				IF writePC='1' THEN
 					data_write_tmp <= TG68_PC;
-				ELSIF exec(writePC_add)='1' AND (rte_format_error='1' OR addr_err='1') THEN
-					data_write_tmp <= exe_pc;		-- format error: address of the RTE
+				ELSIF exec(writePC_add)='1' AND (rte_format_error='1' OR addr_err='1' OR prefixed='1') THEN
+					data_write_tmp <= exe_pc;		-- format error, invalid MMU instruction: address of the instruction
 				ELSIF exec(writePC_add)='1' THEN
 					data_write_tmp <= TG68_PC_add;
 -- paste and copy form TH	---------	
@@ -986,8 +988,8 @@ PROCESS (clk)
 				ELSIF writeSR='1'THEN
 					IF rte_format_error='1' THEN
 						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0) & "000" & rte_ccr;
-					ELSIF throwaway='1' THEN		-- same SR but S set
-						data_write_tmp(15 downto 0) <= trap_SR(7 downto 6) & '1' & trap_SR(4 downto 0) & Flags(7 downto 0);
+					ELSIF throwaway='1' THEN		-- S set and the new interrupt mask
+						data_write_tmp(15 downto 0) <= trap_SR(7 downto 6) & '1' & trap_SR(4 downto 3) & FlagsSR(2 downto 0) & Flags(7 downto 0);
 					ELSE
 						data_write_tmp(15 downto 0) <= trap_SR(7 downto 0)& Flags(7 downto 0);
 					END IF;
@@ -1434,8 +1436,12 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 							ELSE								-- <ea>,Rn
 								opcode(11 downto 6) <= data_read(14 downto 12) & "00" & data_read(15);
 							END IF;
-						ELSIF opcode(5 downto 3)="000" THEN	-- PFLUSHA -> NOP
+						ELSIF data_read(15 downto 13)="001" AND opcode(5 downto 3)="000" THEN	-- PFLUSHA, PFLUSH -> NOP
 							opcode <= X"4E71";
+						ELSIF opcode(5 downto 3)="000" OR (data_read(15 downto 13)="000" AND data_read(12 downto 11)/="01") THEN	-- no such MMU instruction -> line F
+							opcode <= X"FFFF";
+						ELSIF data_read(15 downto 13)="100" THEN	-- PTEST -> CMP.W <ea>,Dn reads the function code from Dn
+							opcode(15 downto 6) <= "1011" & data_read(2 downto 0) & "001";
 						ELSIF data_read(15)='0' AND data_read(14 downto 13)/="01" AND data_read(9)='1' THEN	-- PMOVE reg,<ea> -> CLR
 							opcode(15 downto 6) <= "01000010" & NOT (data_read(14) AND data_read(13)) & (data_read(14) AND data_read(13));
 						ELSE									-- PMOVE <ea>,reg PTEST PLOAD PFLUSH -> TST
@@ -1451,7 +1457,7 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 								pm_test <= '1';
 							END IF;
 						END IF;
-						ac_test_fc <= data_read(9) & data_read(4) & data_read(2 downto 0);
+						ac_test_fc <= data_read(9) & data_read(4 downto 0);
 						nextpass <= '0';
 						prefixed <= '1';
 					ELSE
@@ -1600,7 +1606,7 @@ PROCESS (clk, Reset, FlagsSR, last_data_read, OP2out, exec)
 				IF setopcode='1' THEN
 					make_trace <= FlagsSR(7);
 					trace_t0 <= cpu030 AND FlagsSR(6);
-				ELSIF trace_t0='1' AND (TG68_PC_brw='1' OR exec(directPC)='1' OR exec(ea_to_pc)='1' OR exec(to_SR)='1') THEN
+				ELSIF trace_t0='1' AND (trap_trap='1' OR TG68_PC_brw='1' OR exec(directPC)='1' OR exec(ea_to_pc)='1' OR exec(to_SR)='1') THEN
 					make_trace <= '1';
 				END IF;
 				IF setopcode='1' THEN
@@ -4364,22 +4370,23 @@ PROCESS (clk, prefixed, addr_err, trap_addr_error, cpu, OP1out, OP2out, opcode, 
 -----------------------------------------------------------------------------
 -- AC0/AC1: base 31-24, mask 23-16, E 15, CI 10, R/W 9, RWM 8, FC base 6-4, FC mask 2-0
 	FC <= FC_i;
-	-- function code of PTEST: immediate, DFC or SFC (Dn is not supported)
-	ac_fc <= FC_i WHEN pm_test='0' ELSE ac_test_fc(2 downto 0) WHEN ac_test_fc(3)='1' ELSE DFC WHEN ac_test_fc(0)='1' ELSE SFC;
-	ac_rd <= ac_test_fc(4) WHEN pm_test='1' ELSE NOT (state(1) AND state(0));
+	-- function code of PTEST: immediate, Dn, DFC or SFC
+	ac_fc <= FC_i WHEN pm_test='0' ELSE ac_test_fc(2 downto 0) WHEN ac_test_fc(4)='1' ELSE reg_QB(2 downto 0) WHEN ac_test_fc(3)='1' ELSE
+	         DFC WHEN ac_test_fc(0)='1' ELSE SFC;
+	ac_rd <= ac_test_fc(5) WHEN pm_test='1' ELSE NOT (state(1) AND state(0));
 	ac0_match <= '1' WHEN AC0(15)='1' AND ((addr(31 downto 24) XOR AC0(31 downto 24)) AND NOT AC0(23 downto 16))=X"00" AND
 	             ((ac_fc XOR AC0(6 downto 4)) AND NOT AC0(2 downto 0))="000" AND (AC0(8)='1' OR AC0(9)=ac_rd) ELSE '0';
 	ac1_match <= '1' WHEN AC1(15)='1' AND ((addr(31 downto 24) XOR AC1(31 downto 24)) AND NOT AC1(23 downto 16))=X"00" AND
 	             ((ac_fc XOR AC1(6 downto 4)) AND NOT AC1(2 downto 0))="000" AND (AC1(8)='1' OR AC1(9)=ac_rd) ELSE '0';
 
-PROCESS (pm_exe, pm_rd_exe, AC0, AC1, ACUSR_AC)
+PROCESS (pm_exe, pm_rd_exe, AC0, AC1, ACUSR)
 	BEGIN
 		pm_data <= (OTHERS => '0');
 		IF pm_rd_exe='1' THEN
 			CASE pm_exe IS
 				WHEN "01" => pm_data <= AC0;
 				WHEN "10" => pm_data <= AC1;
-				WHEN "11" => pm_data(6) <= ACUSR_AC;
+				WHEN "11" => pm_data(15 downto 0) <= ACUSR;
 				WHEN OTHERS => NULL;
 			END CASE;
 		END IF;
@@ -4392,17 +4399,18 @@ PROCESS (clk)
 			IF Reset='1' THEN
 				AC0 <= (OTHERS => '0');
 				AC1 <= (OTHERS => '0');
-				ACUSR_AC <= '0';
+				ACUSR <= (OTHERS => '0');
 				CI_out <= '0';
 			ELSIF clkena_lw='1' THEN
 				IF pm_test='1' AND state="10" THEN
-					ACUSR_AC <= ac0_match OR ac1_match;
+					ACUSR <= X"0400";		-- a real 68EC030 always reports I
+					ACUSR(6) <= ac0_match OR ac1_match;
 				END IF;
 				IF execOPC='1' AND pm_rd_exe='0' THEN
 					CASE pm_exe IS
 						WHEN "01" => AC0 <= OP2out AND X"FFFF8777";
 						WHEN "10" => AC1 <= OP2out AND X"FFFF8777";
-						WHEN "11" => ACUSR_AC <= OP2out(6);
+						WHEN "11" => ACUSR <= OP2out(15 downto 0) AND X"EE47";
 						WHEN OTHERS => NULL;
 					END CASE;
 				END IF;
