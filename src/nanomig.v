@@ -112,6 +112,10 @@ module nanomig (
    input [15:0]	 fastram_dout,
    input [47:0]	 fastram_dout48, // upper 48 bits of a 64 bit aligned read (cache line fill)
    output [15:0] fastram_din,
+`ifdef CPU_BUS32
+   output	 fastram_long,	 // write a whole long aligned longword
+   output [15:0] fastram_din_lo, // low word of it, high word is in fastram_din
+`endif
    output	 fastram_wr,
    input	 fastram_ready
 ); 
@@ -269,6 +273,15 @@ wire        ram_uds;
 // arrives one clock earlier - on every single cpu memory access.
 reg  ram_write_ready;   // write accepted into the write buffer
 wire ram_ready = cache_ack | ram_write_ready;
+`ifdef CPU_BUS32
+// 32 bit data path between cpu, cache and sdram for long aligned longwords
+wire        ram_long;
+wire [15:0] ram_din_lo;
+wire [15:0] ram_dout_hi;
+wire        cache_ack_l;
+reg         ram_write_ready_l;
+wire        ram_ready_l = cache_ack_l | ram_write_ready_l;
+`endif
 `else
 // cpu_ph1 is just before clk7_en, so this is
 // the very last moment we can receive ACK from SDRAM;
@@ -324,6 +337,12 @@ cpu_wrapper cpu_wrapper
 	.ramdout      (ram_dout        ),
 	.ramdin       (ram_din         ),
 	.ramready     (ram_ready       ),
+`ifdef CPU_BUS32
+	.ramlong      (ram_long        ),
+	.ramdin_lo    (ram_din_lo      ),
+	.ramdout_hi   (ram_dout_hi     ),
+	.ramready_l   (ram_ready_l     ),
+`endif
 	.ramshared    (                ),
 
 	//custom CPU signals
@@ -451,6 +470,12 @@ cpu_cache_new #(
   .cpu_dat_w      (ram_din),
   .cpu_dat_r      (cache_dat_r),
   .cpu_ack        (cache_ack),
+`ifdef CPU_BUS32
+  .cpu_long       (ram_long),
+  .cpu_dat_w_lo   (ram_din_lo),
+  .cpu_dat_hi     (ram_dout_hi),
+  .cpu_ack_l      (cache_ack_l),
+`endif
   .wb_en          (cache_wb_en),
   .sdr_dat_r      (cache_fill_dat),
   .sdr_read_req   (cache_req),
@@ -477,6 +502,10 @@ reg         fastram_wr_r;
 reg  [CACHE_ADDR_WIDTH-1:1] fastram_addr_r;
 reg  [15:0] fastram_din_r;
 reg         fastram_lds_r;
+`ifdef CPU_BUS32
+reg         fastram_long_r;
+reg  [15:0] fastram_din_lo_r;
+`endif
 reg         fastram_uds_r;
 reg         fastram_ready_d;  // previous state of the port 2 ack toggle
 wire        fastram_done = (fastram_ready != fastram_ready_d);
@@ -488,6 +517,9 @@ always @(posedge clk_sys) begin
 
   cache_fill_ack  <= 1'b0;
   ram_write_ready <= 1'b0;
+`ifdef CPU_BUS32
+  ram_write_ready_l <= 1'b0;
+`endif
 
   if(!cpu_rst) begin
     fill_state    <= 2'd0;
@@ -555,6 +587,11 @@ always @(posedge clk_sys) begin
        !wbuf_pending && !fastram_sel_r && (fill_state == 2'd0)) begin
       fastram_addr_r <= ram_addr[CACHE_ADDR_WIDTH-1:1];
       fastram_din_r  <= ram_din;
+`ifdef CPU_BUS32
+      fastram_long_r    <= ram_long;
+      fastram_din_lo_r  <= ram_din_lo;
+      ram_write_ready_l <= ram_long;
+`endif
       fastram_lds_r  <= ram_lds;
       fastram_uds_r  <= ram_uds;
       fastram_wr_r   <= 1'b1;
@@ -573,6 +610,10 @@ assign fastram_addr = {{(24-CACHE_ADDR_WIDTH){1'b0}}, fastram_addr_r};
 assign fastram_lds  = fastram_lds_r;
 assign fastram_uds  = fastram_uds_r;
 assign fastram_din  = fastram_din_r;
+`ifdef CPU_BUS32
+assign fastram_long   = fastram_long_r;
+assign fastram_din_lo = fastram_din_lo_r;
+`endif
 assign fastram_wr   = fastram_wr_r;
 assign ram_dout     = cache_dat_r;
 `else

@@ -33,6 +33,15 @@ module cpu_cache_new #(
   input      [15:0] cpu_dat_w,      // cpu write data
   output reg [15:0] cpu_dat_r,      // cpu read data
   output reg        cpu_ack,        // cpu acknowledge
+`ifdef CPU_BUS32
+  // long aligned longword access: cpu_dat_w/cpu_dat_hi carry the high word,
+  // cpu_dat_w_lo/cpu_dat_r the low word. cpu_ack without cpu_ack_l answers the
+  // high word only (in cpu_dat_r), the cpu then asks for the low word itself.
+  input             cpu_long,
+  input      [15:0] cpu_dat_w_lo,
+  output reg [15:0] cpu_dat_hi,
+  output reg        cpu_ack_l,
+`endif
 
   // writebuffer
   output reg        wb_en,          // writebuffer enable
@@ -92,6 +101,12 @@ reg  [39:0] sdr_sm_tag_dat_w;
 reg         sdr_sm_id;
 reg         sdr_sm_ilru;
 reg         sdr_sm_dlru;
+`ifdef CPU_BUS32
+reg         long_pend;       // line fill still owes the low word to the cpu
+reg         cpu_sm_wlong;    // longword write into the data ways
+reg         cpu_sm_i2;       // instruction ways still need the low word
+wire [15:0] ddram0_cpu_dat_hi, ddram1_cpu_dat_hi;
+`endif
 
 // cpu cache control
 reg         cc_clr_r;
@@ -266,6 +281,12 @@ always @ (posedge clk) begin
     cpu_sm_dram0_we   <= 1'b0;
     cpu_sm_dram1_we   <= 1'b0;
     cpu_sm_bs         <= 2'b11;
+`ifdef CPU_BUS32
+    cpu_ack_l         <= 1'b0;
+    long_pend         <= 1'b0;
+    cpu_sm_wlong      <= 1'b0;
+    cpu_sm_i2         <= 1'b0;
+`endif
   end else begin
     // default values
     fill              <= 1'b0;
@@ -278,6 +299,17 @@ always @ (posedge clk) begin
     cpu_sm_dram0_we   <= 1'b0;
     cpu_sm_dram1_we   <= 1'b0;
     cpu_sm_bs         <= 2'b11;
+`ifdef CPU_BUS32
+    cpu_sm_wlong      <= 1'b0;
+    cpu_sm_i2         <= 1'b0;
+    // second word of a longword read that missed the cache
+    if (long_pend && sdr_read_ack) begin
+      cpu_dat_r <= sdr_dat_r;
+      cpu_ack   <= 1'b1;
+      cpu_ack_l <= 1'b1;
+      long_pend <= 1'b0;
+    end
+`endif
     // state machine
     case (cpu_sm_state)
       CPU_SM_INIT : begin
@@ -313,11 +345,27 @@ always @ (posedge clk) begin
         cpu_sm_dram1_we <= dtag1_match && dtag1_valid /*&& !cc_fr*/;
         cpu_sm_state <= CPU_SM_WB;
         wb_en <= 1'b1;
+`ifdef CPU_BUS32
+        // the data ways take both words at once, the instruction ways one after the other
+        cpu_sm_wlong <= cpu_long;
+        cpu_sm_i2    <= cpu_long;
+        cpu_sm_adr   <= {cpu_adr[10:2], 1'b1};
+        fill         <= 1'b0;
+`endif
         if (!cpu_cs) cpu_sm_state <= CPU_SM_IDLE;
       end
       CPU_SM_WB : begin
         if (!cpu_cs) cpu_sm_state <= CPU_SM_IDLE;
         else wb_en <= 1'b1;
+`ifdef CPU_BUS32
+        if (cpu_sm_i2) begin
+          // the ack can't arrive before the next cycle, the ram port is still free then
+          fill             <= 1'b1;
+          cpu_sm_mem_dat_w <= cpu_dat_w_lo;
+          cpu_sm_iram0_we  <= cpu_sm_iram0_we;
+          cpu_sm_iram1_we  <= cpu_sm_iram1_we;
+        end
+`endif
       end
       CPU_SM_READ : begin
         // on hit update LRU flag in tag memory
@@ -338,6 +386,10 @@ always @ (posedge clk) begin
         end else if (cc_en_d && dtag0_match && dtag0_valid) begin
           // data is already in data cache way 0
           cpu_dat_r <= ddram0_cpu_dat_r;
+`ifdef CPU_BUS32
+          cpu_dat_hi <= ddram0_cpu_dat_hi;
+          cpu_ack_l  <= cpu_long;
+`endif
           cpu_ack <= 1'b1;
           cpu_sm_dtag_we <= 1'b1;
           cpu_sm_tag_dat_w <= {1'b0, dtram_cpu_dat_r[38:0]};
@@ -345,6 +397,10 @@ always @ (posedge clk) begin
         end else if (cc_en_d && dtag1_match && dtag1_valid) begin
           // data is already in data cache way 1
           cpu_dat_r <= ddram1_cpu_dat_r;
+`ifdef CPU_BUS32
+          cpu_dat_hi <= ddram1_cpu_dat_hi;
+          cpu_ack_l  <= cpu_long;
+`endif
           cpu_ack <= 1'b1;
           cpu_sm_dtag_we <= 1'b1;
           cpu_sm_tag_dat_w <= {1'b1, dtram_cpu_dat_r[38:0]};
@@ -367,7 +423,14 @@ always @ (posedge clk) begin
           sdr_read_req <= 1'b0;
           // read data to cpu
           cpu_dat_r <= sdr_dat_r;
+`ifdef CPU_BUS32
+          // the requested word comes first, the low word of a longword is next
+          cpu_dat_hi <= sdr_dat_r;
+          long_pend  <= cpu_long;
+          cpu_ack    <= !cpu_long;
+`else
           cpu_ack <= 1'b1;
+`endif
           if (cache_inhibit || (cpu_ir ? cc_fr_i : cc_fr_d)) begin
             // don't update cache if caching is inhibited or the cache is frozen
             cpu_sm_state <= CPU_SM_FILLW;
@@ -442,13 +505,20 @@ always @ (posedge clk) begin
         end
       end
       CPU_SM_FILLW : begin
+`ifdef CPU_BUS32
+        if (!cpu_ack && !long_pend) begin
+`else
         if (!cpu_ack) begin
+`endif
           cpu_sm_state <= CPU_SM_IDLE;
         end
       end
     endcase
     // when CPU lowers its request signal, lower ack too
     if (!cpu_cs) cpu_ack <= 1'b0;
+`ifdef CPU_BUS32
+    if (!cpu_cs) cpu_ack_l <= 1'b0;
+`endif
   end
 end
 
@@ -649,6 +719,24 @@ assign ddram0_sdr_bs    = snoop_bs;
 assign ddram0_sdr_we    = sdr_sm_dram0_we;
 assign ddram0_sdr_dat_w = sdr_sm_mem_dat_w;
 
+`ifdef CPU_BUS32
+cpu_cache_dway32 ddram0 (
+  .clock      (clk              ),
+  .address_a  (ddram0_cpu_adr   ),
+  .long_rd    (cpu_long         ),
+  .long_wr    (cpu_sm_wlong     ),
+  .byteena_a  (ddram0_cpu_bs    ),
+  .wren_a     (ddram0_cpu_we    ),
+  .data_a     (ddram0_cpu_dat_w ),
+  .data_lo_a  (cpu_dat_w_lo     ),
+  .q_a        (ddram0_cpu_dat_r ),
+  .q_hi_a     (ddram0_cpu_dat_hi),
+  .address_b  (ddram0_sdr_adr   ),
+  .byteena_b  (ddram0_sdr_bs    ),
+  .wren_b     (ddram0_sdr_we    ),
+  .data_b     (ddram0_sdr_dat_w )
+);
+`else
 dpram_be_1024x16 ddram0 (
   .clock      (clk              ),
   .address_a  (ddram0_cpu_adr   ),
@@ -662,6 +750,7 @@ dpram_be_1024x16 ddram0 (
   .data_b     (ddram0_sdr_dat_w ),
   .q_b        (ddram0_sdr_dat_r )
 );
+`endif
 
 // data data ram 1
 assign ddram1_cpu_adr   = fill ? cpu_sm_adr : {cpu_adr_idx, cpu_adr_blk};
@@ -673,6 +762,24 @@ assign ddram1_sdr_bs    = snoop_bs;
 assign ddram1_sdr_we    = sdr_sm_dram1_we;
 assign ddram1_sdr_dat_w = sdr_sm_mem_dat_w;
 
+`ifdef CPU_BUS32
+cpu_cache_dway32 ddram1 (
+  .clock      (clk              ),
+  .address_a  (ddram1_cpu_adr   ),
+  .long_rd    (cpu_long         ),
+  .long_wr    (cpu_sm_wlong     ),
+  .byteena_a  (ddram1_cpu_bs    ),
+  .wren_a     (ddram1_cpu_we    ),
+  .data_a     (ddram1_cpu_dat_w ),
+  .data_lo_a  (cpu_dat_w_lo     ),
+  .q_a        (ddram1_cpu_dat_r ),
+  .q_hi_a     (ddram1_cpu_dat_hi),
+  .address_b  (ddram1_sdr_adr   ),
+  .byteena_b  (ddram1_sdr_bs    ),
+  .wren_b     (ddram1_sdr_we    ),
+  .data_b     (ddram1_sdr_dat_w )
+);
+`else
 dpram_be_1024x16 ddram1 (
   .clock      (clk              ),
   .address_a  (ddram1_cpu_adr   ),
@@ -686,5 +793,61 @@ dpram_be_1024x16 ddram1 (
   .data_b     (ddram1_sdr_dat_w ),
   .q_b        (ddram1_sdr_dat_r )
 );
+`endif
 
 endmodule
+
+`ifdef CPU_BUS32
+// one way of the data cache, split into the high (even) and the low (odd)
+// words of the longwords so that the cpu side can access both at once
+module cpu_cache_dway32 (
+  input         clock,
+  input   [9:0] address_a,
+  input         long_rd,
+  input         long_wr,
+  input   [1:0] byteena_a,
+  input         wren_a,
+  input  [15:0] data_a,      // word, high word of a longword
+  input  [15:0] data_lo_a,   // low word of a longword
+  output [15:0] q_a,         // word, low word of a longword
+  output [15:0] q_hi_a,
+  input   [9:0] address_b,
+  input   [1:0] byteena_b,
+  input         wren_b,
+  input  [15:0] data_b
+);
+
+wire [15:0] q_lo;
+// the address is stable while the cache looks at the data
+assign q_a = (address_a[0] || long_rd) ? q_lo : q_hi_a;
+
+dpram_be_1024x16 hi (
+  .clock      (clock                      ),
+  .address_a  ({1'b0, address_a[9:1]}     ),
+  .byteena_a  (byteena_a                  ),
+  .wren_a     (wren_a && !address_a[0]    ),
+  .data_a     (data_a                     ),
+  .q_a        (q_hi_a                     ),
+  .address_b  ({1'b0, address_b[9:1]}     ),
+  .byteena_b  (byteena_b                  ),
+  .wren_b     (wren_b && !address_b[0]    ),
+  .data_b     (data_b                     ),
+  .q_b        (                           )
+);
+
+dpram_be_1024x16 lo (
+  .clock      (clock                      ),
+  .address_a  ({1'b0, address_a[9:1]}     ),
+  .byteena_a  (byteena_a                  ),
+  .wren_a     (wren_a && (address_a[0] || long_wr)),
+  .data_a     (long_wr ? data_lo_a : data_a),
+  .q_a        (q_lo                       ),
+  .address_b  ({1'b0, address_b[9:1]}     ),
+  .byteena_b  (byteena_b                  ),
+  .wren_b     (wren_b && address_b[0]     ),
+  .data_b     (data_b                     ),
+  .q_b        (                           )
+);
+
+endmodule
+`endif

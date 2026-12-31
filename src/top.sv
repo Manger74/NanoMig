@@ -939,6 +939,10 @@ wire fastram_lds;
 wire fastram_uds;
 wire [15:0] fastram_dout;
 wire [15:0] fastram_din;
+`ifdef CPU_BUS32
+wire        fastram_long;
+wire [15:0] fastram_din_lo;
+`endif
 wire [1:0] fastram_be = {fastram_uds,fastram_lds};  
 wire fastram_wr;
 wire fastram_ready;
@@ -1095,6 +1099,10 @@ nanomig nanomig
  .fastram_dout48(48'b0),
 `endif
  .fastram_din(fastram_din),
+`ifdef CPU_BUS32
+ .fastram_long(fastram_long),
+ .fastram_din_lo(fastram_din_lo),
+`endif
  .fastram_wr(fastram_wr),
  .fastram_ready(fastram_ready)
 );
@@ -1351,6 +1359,10 @@ sdram #(
 	.we         ( sdram_we      ),  // cpu/chipset requests write
 
 	.p2_din        ( fastram_din     ), // data input from chipset/cpu
+`ifdef CPU_BUS32
+	.p2_din_lo     ( fastram_din_lo  ), // low word of a longword write
+	.p2_long       ( fastram_long    ),
+`endif
 	.p2_dout       ( fastram_dout    ),
 	.p2_dout48     ( fastram_dout48  ), // wide read data for the cache line fills
 	.p2_addr       ( fastram_addr    ), // 22 bit word address

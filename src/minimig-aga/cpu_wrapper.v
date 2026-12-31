@@ -86,6 +86,12 @@ module cpu_wrapper
 	input		  ramready,
 	output		  ramlds,
 	output		  ramuds,
+`ifdef CPU_BUS32
+	output		  ramlong,	// long aligned longword access, qualifies ramreq
+	output [15:0]	  ramdin_lo,	// low word of a longword write
+	input [15:0]	  ramdout_hi,	// high word of a longword read (ramdout: low word)
+	input		  ramready_l,	// with ramready: whole longword has been transferred
+`endif
 	output		  ramshared,
 
 `ifdef ENABLE_TOCCATA
@@ -445,6 +451,17 @@ cpu_inst_p
   .nLDS(lds_p),
   .busstate(cpustate_p),		// 0: fetch code, 1: no memaccess, 2: read data, 3: write data
   .longword(longword),
+`ifdef CPU_BUS32
+  .long_cand(ramlong),
+  .long_ack(ramready_l),
+  .data_in_hi(ramdout_hi),
+  .data_write_lo(ramdin_lo),
+`else
+  .long_cand(),
+  .long_ack(1'b0),
+  .data_in_hi(16'd0),
+  .data_write_lo(),
+`endif
   .nResetOut(reset_out_p),
   .FC(),
   .clr_berr(),
