@@ -370,11 +370,11 @@ if {$dev eq "nano20k"} {
 	    lappend defines "ENABLE_NANOPORT"
 	    # no AT modem next to the network card, leaves room in the FPGA
 	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
-	    # the 32 bit data path needs the space of the drive sounds and the leds
+	    # the 32 bit data path needs the space of the drive sounds
 	    if {[lsearch -exact $defines "CPU_BUS32"] >= 0} {
 		set defines [lsearch -inline -all -not -exact $defines "ENABLE_DRIVE_SOUNDS"]
 		set defines [lsearch -inline -all -not -exact $defines "HQ_DRIVE_SOUNDS"]
-		lappend defines "NO_DRIVE_SOUNDS" "NO_LEDS"
+		lappend defines "NO_DRIVE_SOUNDS"
 	    }
 	}
     }

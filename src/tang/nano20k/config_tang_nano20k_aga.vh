@@ -28,5 +28,4 @@
 `define ENABLE_MIDI
 `define ENABLE_NANOPORT
 `define NO_DRIVE_SOUNDS
-`define NO_LEDS
 `define XML_GZIP_LEN 1024

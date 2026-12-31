@@ -188,14 +188,7 @@ wire [5:0] db9_joy1 = 6'b000000;
 // there are always 6 'virtual' leds which are mapped to the physical ones
 // of possible
 wire [5:0]	led;
-`ifdef NO_LEDS
-// leds stay dark to save space
 `ifdef LEDS_N
-assign leds_n = {`LEDS{1'b1}};
-`else
-assign leds = {`LEDS{1'b0}};
-`endif
-`elsif LEDS_N
 assign leds_n = ~led[`LEDS-1:0];
 `else
 assign leds = led[`LEDS-1:0];
