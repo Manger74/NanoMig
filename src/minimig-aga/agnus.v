@@ -245,7 +245,7 @@ begin
 		dbwe = 0;
 		refresh = 0;
 	end
-	else if (dma_blt && bls_cnt!=BLS_CNT_MAX) begin
+	else if (dma_blt && (bls_cnt!=BLS_CNT_MAX || aga && blit_flush)) begin
 		// bus allocated to blitter
 		cpu_custom = 0;
 		dbr = 1;
@@ -276,6 +276,7 @@ end
 reg [12:0] dmacon;
 reg [15:0] dmaconr;      //dma control read register
 
+wire        blit_flush;      //final D write of a blit pending
 wire        blit_busy;       //blitter busy status
 
 //data out multiplexer
@@ -283,7 +284,7 @@ assign data_out = data_bmc | dmaconr | data_blt;
 
 //dma control register read
 always @(*) begin
-	if (reg_address[8:1]==DMACONR[8:1]) dmaconr[15:0] = {1'b0, blit_busy, blit_zero, dmacon[12:0]};
+	if (reg_address[8:1]==DMACONR[8:1]) dmaconr[15:0] = {1'b0, blit_busy | blit_flush, blit_zero, dmacon[12:0]};
 	else                                dmaconr = 0;
 end
 
@@ -312,7 +313,7 @@ assign spren  = dmacon[5] & dmacon[9];
 wire ena_cop = ~dma_bpl;
 //dma enable for blitter tells the blitter that no higher priority dma channel is using the bus
 //since blitter has the lowest priority and can use any dma slot (even and odd) all other dma channels block blitter activity
-wire ena_blt = ~(dma_ref | dma_dsk | dma_aud | dma_spr | dma_bpl | dma_cop) && bls_cnt!=BLS_CNT_MAX ? 1'b1 : 1'b0;
+wire ena_blt = ~(dma_ref | dma_dsk | dma_aud | dma_spr | dma_bpl | dma_cop) && (bls_cnt!=BLS_CNT_MAX || aga && blit_flush) ? 1'b1 : 1'b0;
 
 wire  [8:0] hpos;      //alternative horizontal beam counter
 wire [10:0] vpos;      //vertical beam counter
@@ -452,6 +453,7 @@ agnus_blitter bl1
 	.we(we_blt),
 	.zero(blit_zero),
 	.busy(blit_busy),
+	.flush(blit_flush),
 	.int3(int3),
 	.data_in(data_in),
 	.data_out(data_blt),
