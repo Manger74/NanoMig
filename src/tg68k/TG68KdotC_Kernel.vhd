@@ -237,6 +237,7 @@ architecture logic of TG68KdotC_Kernel is
 	signal set_writePCbig	: bit;
 	signal writePCnext		: bit;
 	signal setopcode			: bit;
+	signal odd_pc				: bit;
 	signal decodeOPC			: bit;
 	signal prefix				: bit;	-- MOVES and 030 MMU opcodes: replace the opcode using the extension word
 	signal trace_t0			: std_logic;	-- 68EC030: the running instruction is traced if it changes the program flow
@@ -498,6 +499,8 @@ ALU: TG68K_ALU
 	nLDS <= memmaskmux(4);
 	clkena_lw <= '1' WHEN clkena_in='1' AND memmaskmux(3)='1' ELSE '0';
 	clr_berr <= '1' WHEN setopcode='1' AND trap_berr='1' ELSE '0';
+	-- 68EC030: a jump to an odd address raises the address error, before trace and interrupts
+	odd_pc <= '1' WHEN cpu030='1' AND ((state="00" AND TG68_PC(0)='1') OR (state/="00" AND last_opc_pc(0)='1')) ELSE '0';
 
 	PROCESS (clk, nReset)
 	BEGIN
@@ -942,7 +945,7 @@ PROCESS (clk)
 -- paste and copy form TH	---------	
 				ELSIF micro_state=trap8 THEN	-- frame $A: only the fault address is filled in
 					IF rte_cnt="00010" THEN
-						data_write_tmp <= exe_pc;
+						data_write_tmp <= last_opc_pc;
 					ELSE
 						data_write_tmp <= (OTHERS => '0');
 					END IF;
@@ -1159,7 +1162,7 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 -- PC Calc + fetch opcode
 -----------------------------------------------------------------------------
 PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data, next_micro_state, stop, make_trace, make_berr, IPL_nr, FlagsSR, set_rot_cnt, opcode, writePCbig, set_exec, exec,
-        PC_dataa, PC_datab, setnextpass, last_data_read, TG68_PC_brw, TG68_PC_word, Z_error, trap_trap, trap_trapv, interrupt, tmp_TG68_PC, TG68_PC, use_VBR_Stackframe, writePCnext)
+        PC_dataa, PC_datab, setnextpass, last_data_read, TG68_PC_brw, TG68_PC_word, Z_error, trap_trap, trap_trapv, interrupt, tmp_TG68_PC, TG68_PC, use_VBR_Stackframe, writePCnext, odd_pc)
 	BEGIN
 	
 		PC_dataa <= TG68_PC;
@@ -1203,7 +1206,7 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 		setinterrupt <= '0';
 		IF setstate="00" AND next_micro_state=idle AND setnextpass='0' AND (exec_write_back='0' OR state="11") AND set_rot_cnt="000001" AND set_exec(opcCHK)='0' AND prefix='0' THEN
 			setendOPC <= '1';
-			IF FlagsSR(2 downto 0)<IPL_nr OR IPL_nr="111"  OR make_trace='1' OR make_berr='1' THEN
+			IF (FlagsSR(2 downto 0)<IPL_nr OR IPL_nr="111"  OR make_trace='1' OR make_berr='1') AND odd_pc='0' THEN
 				setinterrupt <= '1';
 			ELSIF stop='0' THEN
 				setopcode <= '1';
@@ -1304,7 +1307,9 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 					END IF;	
 					IF state="00" THEN				
 						last_opc_read <= data_read(15 downto 0);
-						last_opc_pc <= tg68_pc;--TH
+						IF addr_err='0' THEN		-- fault address for frame $A
+							last_opc_pc <= tg68_pc;--TH
+						END IF;
 					END IF;	
 					IF setopcode='1' THEN
 						trap_interrupt <= '0';
@@ -1404,8 +1409,9 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 							exe_pc <= last_opc_pc;--TH
 						END IF;
 						addr_err <= '0';
-						IF cpu030='1' AND ((state="00" AND tg68_pc(0)='1') OR (state/="00" AND last_opc_pc(0)='1')) THEN
+						IF odd_pc='1' THEN
 							addr_err <= '1';
+							exe_pc <= exe_pc;		-- a real 68EC030 stacks the address of the jump
 							opcode <= X"4E71";		--nop
 						END IF;
 						nextpass <= '0';
