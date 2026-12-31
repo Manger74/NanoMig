@@ -138,6 +138,14 @@ entity TG68KdotC_Kernel is
 		nLDS						: out std_logic;
 		busstate					: out std_logic_vector(1 downto 0);	-- 00-> fetch code 10->read data 11->write data 01->no memaccess
 		longword					: out std_logic;
+-- 32 bit data path: long_cand marks a plain, long aligned data access. When the bus
+-- answers it with long_ack (together with clkena_in) both words are transferred at
+-- once and the access of the second word is dropped. Tie long_ack to 0 for 16 bit.
+-- No default values on these inputs, see above.
+		long_cand				: out std_logic;
+		long_ack				: in std_logic;
+		data_in_hi				: in std_logic_vector(15 downto 0);
+		data_write_lo			: out std_logic_vector(15 downto 0);
 		nResetOut				: out std_logic;
 		FC							: out std_logic_vector(2 downto 0);
 		clr_berr					: out std_logic;
@@ -331,6 +339,11 @@ architecture logic of TG68KdotC_Kernel is
 	signal non_aligned		: std_logic;
 	signal check_aligned		: std_logic;
 	signal long_done			: bit;
+	signal mm_plain			: std_logic;	-- memmask is a plain access, no bitfield
+	signal wb_plain			: std_logic;	-- same for wbmemmask
+	signal cand					: std_logic;
+	signal l1					: std_logic;	-- long finished with a single access
+	signal addr_c				: std_logic_vector(31 downto 0);	-- address of the last word
 	signal memmask				: std_logic_vector(5 downto 0);
 	signal set_memmask		: std_logic_vector(5 downto 0);
 	signal memread				: std_logic_vector(3 downto 0);
@@ -432,7 +445,7 @@ ALU: TG68K_ALU
 	-- AMR - let the parent module know this is a longword access.  (Easy way to enable burst writes.)
 	longword <= not memmaskmux(3);
 	
-	long_start_alu <= to_bit(NOT memmaskmux(3));
+	long_start_alu <= to_bit(NOT memmaskmux(3) AND NOT cand);
 	execOPC_ALU <= execOPC OR exec(alu_exec);
 	process (memmaskmux)
 	begin
@@ -457,7 +470,13 @@ ALU: TG68K_ALU
 	memmaskmux <= memmask when addr(0) = '1' else memmask(4 downto 0) & '1';
 	nUDS <= memmaskmux(5);
 	nLDS <= memmaskmux(4);
-	clkena_lw <= '1' WHEN clkena_in='1' AND memmaskmux(3)='1' ELSE '0';
+	cand <= '1' WHEN cpu(1)='1' AND mm_plain='1' AND memmask="100001" AND addr(1 downto 0)="00" AND state(1)='1' ELSE '0';
+	l1 <= long_ack AND cand;
+	long_cand <= cand;
+	-- a candidate is long aligned, so adding 2 is just setting bit 1
+	addr_c <= addr(31 downto 2) & (addr(1) OR cand) & addr(0);
+	data_write_lo <= data_write_mux(15 downto 0);
+	clkena_lw <= '1' WHEN clkena_in='1' AND (memmaskmux(3)='1' OR l1='1') ELSE '0';
 	clr_berr <= '1' WHEN setopcode='1' AND trap_berr='1' ELSE '0';
 
 	PROCESS (clk, nReset)
@@ -476,7 +495,7 @@ ALU: TG68K_ALU
 		END IF;
 	END PROCESS;
 			
-PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, memread, memmask, data_read)
+PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, memread, memmask, data_read, l1, data_in_hi)
 	BEGIN
 		IF memmaskmux(4)='0' THEN
 			data_read <= last_data_in(15 downto 0)&data_in;
@@ -486,6 +505,9 @@ PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, me
 		IF memread(0)='1' OR (memread(1 downto 0)="10" AND memmaskmux(4)='1')THEN
 			data_read(31 downto 16) <= (OTHERS=>data_read(15));
 		END IF;	
+		IF l1='1' THEN
+			data_read <= data_in_hi&data_in;
+		END IF;
 		
 		IF rising_edge(clk) THEN	
 			IF clkena_lw='1' AND state="10" THEN
@@ -502,11 +524,14 @@ PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, me
 					last_data_read <= data_read;
 					IF state(1)='0' AND memmask(1)='0' THEN
 						last_data_read(31 downto 16) <= last_opc_read;
-					ELSIF state(1)='0' OR memread(1)='1' THEN
+					ELSIF state(1)='0' OR (memread(1)='1' AND l1='0') THEN
 						last_data_read(31 downto 16) <= (OTHERS=>data_in(15));
 					END IF;
 				END IF;
 				last_data_in <= last_data_in(15 downto 0)&data_in(15 downto 0);
+				IF l1='1' THEN
+					last_data_in(31 downto 16) <= data_in_hi;
+				END IF;
 				
 			END IF;
 		END IF;
@@ -765,15 +790,15 @@ PROCESS (opcode, movem_presub, movem_regaddr, source_lowbits, source_areg, sndOP
 -----------------------------------------------------------------------------
 -- set OP1out
 -----------------------------------------------------------------------------
-PROCESS (reg_QA, store_in_tmp, ea_data, long_start, addr, exec, memmaskmux)
+PROCESS (reg_QA, store_in_tmp, ea_data, long_start, addr_c, cand, exec, memmaskmux)
 	BEGIN
 		OP1out <= reg_QA;
 		IF exec(OP1out_zero)='1' THEN
 			OP1out <= (OTHERS => '0');	
 		ELSIF exec(ea_data_OP1)='1' AND store_in_tmp='1' THEN
 			OP1out <= ea_data;
-		ELSIF exec(movem_action)='1' OR memmaskmux(3)='0' OR exec(OP1addr)='1' THEN 
-			OP1out <= addr;
+		ELSIF exec(movem_action)='1' OR (memmaskmux(3)='0' AND cand='0') OR exec(OP1addr)='1' THEN 
+			OP1out <= addr_c;
 		END IF;
 	END PROCESS;
 	
@@ -860,7 +885,7 @@ PROCESS (clk)
 				IF state="10" AND exec(hold_ea_data)='0' THEN
 					ea_data <= data_read;
 				ELSIF exec(get_2ndOPC)='1' THEN
-					ea_data <= addr;
+					ea_data <= addr_c;
 				ELSIF exec(store_ea_data)='1' OR (direct_data='1' AND state="00") THEN
 					ea_data <= last_data_read;
 				END IF;	
@@ -893,7 +918,7 @@ PROCESS (clk)
 				ELSIF exec(exg)='1' THEN	
 					data_write_tmp <= OP1out;
 				ELSIF exec(get_ea_now)='1' AND ea_only='1' THEN		-- ist for pea
-					data_write_tmp <= addr;
+					data_write_tmp <= addr_c;
 				ELSIF execOPC='1' THEN
 					data_write_tmp <= ALUout;
 				ELSIF (exec_DIRECT='1' AND state="10") THEN
@@ -1017,18 +1042,24 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 		IF rising_edge(clk) THEN
 			IF clkena_in='1' THEN
 				IF exec(get_2ndOPC)='1' OR (state="10" AND memread(0)='1') THEN
-					tmp_TG68_PC <= addr;
+					IF exec(get_2ndOPC)='1' THEN
+						tmp_TG68_PC <= addr_c;
+					ELSE
+						tmp_TG68_PC <= addr;
+					END IF;
 				END IF;
 				use_base <= '0'; 
 				memaddr_delta_regb <= (others => '0');
-				IF memmaskmux(3)='0' OR exec(mem_addsub)='1' THEN
+				IF cand='1' AND l1='0' THEN
+					memaddr_delta_rega <= addr_c;
+				ELSIF (memmaskmux(3)='0' AND cand='0') OR exec(mem_addsub)='1' THEN
 					memaddr_delta_rega <= addsub_q;
 				ELSIF set(restore_ADDR)='1' THEN
 					memaddr_delta_rega <= tmp_TG68_PC;
 				ELSIF exec(direct_delta)='1' THEN
 					memaddr_delta_rega <= data_read;
 				ELSIF exec(ea_to_pc)='1' AND setstate="00" THEN
-					memaddr_delta_rega <= addr;
+					memaddr_delta_rega <= addr_c;
 				ELSIF set(addrlong)='1' THEN
 					memaddr_delta_rega <= last_data_read;
 				ELSIF setstate="00" THEN
@@ -1049,7 +1080,11 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 		-- only used for movem address update
 --					IF (long_done='0' AND state(1)='1') OR movem_presub='0' THEN
 					if ((memread(0) = '1') and state(1) = '1') or movem_presub = '0' then -- fix for unaligned movem mikej
-						memaddr <= addr;
+						IF movem_presub='0' THEN
+							memaddr <= addr_c;
+						ELSE
+							memaddr <= addr;
+						END IF;
 					END IF;
 			END IF;
 		END IF;
@@ -1151,6 +1186,8 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 				Suppress_Base <= '0'; 
 				make_berr <= '0';
 				memmask <= "111111";
+				mm_plain <= '0';
+				wb_plain <= '0';
 				exec_write_back <= '0';
 			ELSE
 --				IPL_nr <= NOT IPL;
@@ -1163,7 +1200,7 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 					IF exec(directPC)='1' THEN
 						TG68_PC <= data_read;
 					ELSIF exec(ea_to_pc)='1' THEN
-						TG68_PC <= addr;
+						TG68_PC <= addr_c;
 					ELSIF (state ="00" OR TG68_PC_brw = '1') AND stop='0'  THEN				
 						TG68_PC <= TG68_PC_add;
 					END IF;	
@@ -1242,15 +1279,19 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 					IF (state="10" AND addrvalue='0' AND write_back='1' AND setstate/="10") OR set_rot_cnt/="000001" OR (stop='1' AND interrupt='0') OR set_exec(opcCHK)='1' THEN
 						state <= "01";
 						memmask <= "111111";
+						mm_plain <= '0';
 						addrvalue <= '0';
 					ELSIF execOPC='1' AND exec_write_back='1' THEN
 						state <= "11";
 						FC(1 downto 0) <= "01";
 						memmask <= wbmemmask;
+						mm_plain <= wb_plain;
 						addrvalue <= '0';
 					ELSE	
 						state <= setstate;
 						addrvalue <= setaddrvalue; 
+						mm_plain <= '0';
+						wb_plain <= '0';
 						IF setstate="01" THEN
 							memmask <= "111111";
 							wbmemmask <= "111111";
@@ -1261,6 +1302,8 @@ PROCESS (clk, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data,
 						ELSIF set(longaktion)='1' THEN
 							memmask <= "100001";
 							wbmemmask <= "100001";
+							mm_plain <= '1';
+							wb_plain <= '1';
 							oddout <= '0';
 --						ELSIF set_datatype="00" AND setstate(1)='1' AND setaddrvalue='0' THEN	
 						ELSIF set_datatype="00" AND setstate(1)='1' THEN	

@@ -84,6 +84,8 @@ COMPONENT TG68KdotC_Kernel
       berr           : in std_logic:='0';     -- only 68000 Stackpointer dummy for Atari ST core
       FC             : out std_logic_vector(2 downto 0);
       data_write     : out std_logic_vector(15 downto 0);
+      long_ack       : in std_logic;
+      data_in_hi     : in std_logic_vector(15 downto 0);
       busstate       : out std_logic_vector(1 downto 0);	
       nWr            : out std_logic;
       nUDS, nLDS     : out std_logic;
@@ -163,6 +165,8 @@ cpu1: TG68KdotC_Kernel
       berr => BERR,              -- : in std_logic:='0';     -- only 68000 Stackpointer dummy for Atari ST core
       FC => FC,                  -- : out std_logic_vector(2 downto 0);
       data_write => data_write,  -- : out std_logic_vector(15 downto 0);
+      long_ack => '0',           -- 16 bit bus
+      data_in_hi => (others => '0'),
       busstate => state,         -- : buffer std_logic_vector(1 downto 0);	
       nWr => wr,                 -- : out std_logic;
       nUDS => uds_in,            -- : out std_logic;

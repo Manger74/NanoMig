@@ -84,6 +84,10 @@ module sdram #(
 
   // cpu interface
   input  wire [15:0] p2_din,    // data input from cpu
+`ifdef CPU_BUS32
+  input  wire [15:0] p2_din_lo, // low word of a longword write
+  input  wire        p2_long,   // write a whole longword, 32 bit wide rams only
+`endif
   output reg  [15:0] p2_dout,   // data output to cpu
   output reg  [47:0] p2_dout48, // upper 48 bits of a 64 bit aligned cpu read
 
@@ -254,6 +258,8 @@ assign sd_cas = sd_cmd[1];
 assign sd_we  = sd_cmd[0];
 
 reg  [15:0] ram_din;
+wire [15:0] ram_din_l;   // word for the odd address
+wire        ram_long;
 reg         ram_we;
 reg   [1:0] ram_ds;
 
@@ -271,7 +277,7 @@ generate
     assign ram_dout_lo = sd_data[15: 0];
     assign ram_dout_hi = sd_data[31:16];
     assign ram_dout    = (addr_0 ? ram_dout_lo : ram_dout_hi);
-    assign sd_data     = sd_dq ? {ram_din, ram_din} : {DATA_WIDTH{1'bz}};
+    assign sd_data     = sd_dq ? {ram_din, ram_din_l} : {DATA_WIDTH{1'bz}};
 
   end else begin
     assign ram_dout_lo = sd_data;
@@ -280,6 +286,20 @@ generate
     assign sd_data     = sd_dq ? ram_din : {DATA_WIDTH{1'bz}};
   end
 endgenerate
+
+`ifdef CPU_BUS32
+reg  [15:0] ram_din_lo;
+reg         ram_long_r;
+always @(posedge clk) if (state == STATE_RAS) begin
+  ram_din_lo <= cs ? din : p2_long ? p2_din_lo : p2_din;
+  ram_long_r <= !cs && p2_long;
+end
+assign ram_din_l = ram_din_lo;
+assign ram_long  = ram_long_r;
+`else
+assign ram_din_l = ram_din;
+assign ram_long  = 1'b0;
+`endif
 
 localparam PORT_1       = 2'd0;
 localparam PORT_2       = 2'd1;
@@ -419,7 +439,7 @@ generate
             PORT_1: if (ram_we) sd_dqm <= (addr_0 ? {2'b11, ram_ds} : {ram_ds, 2'b11});
             PORT_2: if (ram_we) begin
               p2_ack_i <= ~p2_ack_i;
-              sd_dqm <= (addr_0 ? {2'b11, ram_ds} : {ram_ds, 2'b11});
+              sd_dqm <= ram_long ? 4'b0000 : (addr_0 ? {2'b11, ram_ds} : {ram_ds, 2'b11});
             end
             default: ;
           endcase

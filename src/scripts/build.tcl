@@ -314,6 +314,9 @@ if {$dev eq "nano20k"} {
 	lappend defines "NO_WS2812" "DENISE_RAM" "DISABLE_TG68K_010" "ENABLE_TG68K_MENU_NO_010" "CHIPRAM_CACHE"
 	lappend defines "ENABLE_AT_MODEM"
 
+	# 32 bit data path between tg68k, cache and the 32 bit wide sdram
+	lappend defines "CPU_BUS32"
+
 	# once tg68k is enabled add its timing constraints
 	lappend sdc tang/nano20k/nanomig_tg68k.sdc
     }
