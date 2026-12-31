@@ -89,6 +89,7 @@ module agnus_blitter
 	output	we,							// write enable (blitter writes to memory)
 	output	reg zero,					// blitter zero status
 	output	reg busy,					// blitter busy status
+	output	flush,						// last D word still to be written, busy has already gone
 	output	int3,						// blitter finish interrupt request
 	input 	[15:0] data_in,	    		// bus data in
 	output	[15:0] data_out,			// bus data out
@@ -505,6 +506,7 @@ always @(posedge clk)
 
 // blitter finish interrupt request
 assign int3 = done;
+assign flush = blt_state == BLT_E || blt_state == BLT_F;
 
 // FSM start control (one bus clock cycle delay for cycle exact compatibility)
 always @(posedge clk)
