@@ -9,6 +9,7 @@ if {$argc == 0} {
     puts "       device: nano20k, tp25k, gw5a_25, gw3a_20, mega138kpro, console60k, console138k"
     puts "       options:"
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
+    puts "               nano20k: minsound   - minimal instead of full drive sounds (hdmi only)"
     puts "               tp25k:   aga        - build aga variant"
     puts "               gw5a_25: aga        - build aga variant"
     puts "               all:     nosyn      - generate files only, don't run synthesis"
@@ -355,7 +356,13 @@ if {$dev eq "nano20k"} {
 	lappend defines "ENABLE_HDMI"
 
 	# all non-lcd builds use drive sounds
-	lappend defines "ENABLE_DRIVE_SOUNDS" "HQ_DRIVE_SOUNDS"
+	lappend defines "ENABLE_DRIVE_SOUNDS"
+	if {[lsearch -exact $options "minsound"] >= 0} {
+	    # small click only (drive_sounds_min.v)
+	    set options [lsearch -inline -all -not -exact $options "minsound"]
+	} else {
+	    lappend defines "HQ_DRIVE_SOUNDS"
+	}
 	lappend defines "EXTERNAL_COMPANION"
 	lappend defines "ENABLE_DB9A" "ENABLE_DB9B"
 	lappend defines	"ENABLE_MIDI"

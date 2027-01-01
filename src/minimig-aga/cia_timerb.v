@@ -26,9 +26,20 @@ wire  reload;          // reload timer counter
 wire  zero;          // timer counter is zero
 wire  underflow;        // timer is going to underflow
 wire  count;          // count enable signal
+reg    thi_load_pend = 1'b0;    // reload from the latches at the next E clock
+reg    [1:0] start_delay;    // E clocks since start
 
 // Timer B count signal source
-assign count = tmcr[6] ? tmra_ovf : eclk;
+assign count = tmcr[6] ? tmra_ovf : (eclk & start_delay[1]);
+
+// the 8520 starts counting E clocks two cycles after START is set
+always @(posedge clk)
+  if (clk7_en) begin
+    if (reset || !start || (thi_load && oneshot) || (tcr && wr && !data_in[0]))
+      start_delay <= 2'b00;
+    else if (eclk)
+      start_delay <= {start_delay[0],1'b1};
+  end
 
 // writing timer control register
 always @(posedge clk)
@@ -72,10 +83,14 @@ always @(posedge clk)
 always @(posedge clk)
   if (clk7_en) begin
     thi_load <= thi & wr & (~start | oneshot);
+    if (thi & wr & (~start | oneshot))
+      thi_load_pend <= 1'b1;
+    else if (eclk)
+      thi_load_pend <= 1'b0;
   end
 
 // timer counter reload signal
-assign reload = thi_load | forceload | underflow;
+assign reload = (thi_load_pend & eclk) | forceload | underflow;
 
 // timer counter
 always @(posedge clk)
