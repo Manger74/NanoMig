@@ -357,7 +357,9 @@ if {$dev eq "nano20k"} {
 
 	# all non-lcd builds use drive sounds
 	lappend defines "ENABLE_DRIVE_SOUNDS"
+	set minsound 0
 	if {[lsearch -exact $options "minsound"] >= 0} {
+	    set minsound 1
 	    # small click only (drive_sounds_min.v)
 	    set options [lsearch -inline -all -not -exact $options "minsound"]
 	} else {
@@ -377,8 +379,8 @@ if {$dev eq "nano20k"} {
 	    lappend defines "ENABLE_NANOPORT"
 	    # no AT modem next to the network card, leaves room in the FPGA
 	    set defines [lsearch -inline -all -not -exact $defines "ENABLE_AT_MODEM"]
-	    # the 32 bit data path needs the space of the drive sounds
-	    if {[lsearch -exact $defines "CPU_BUS32"] >= 0} {
+	    # the 32 bit data path needs the space of the full drive sounds
+	    if {[lsearch -exact $defines "CPU_BUS32"] >= 0 && !$minsound} {
 		set defines [lsearch -inline -all -not -exact $defines "ENABLE_DRIVE_SOUNDS"]
 		set defines [lsearch -inline -all -not -exact $defines "HQ_DRIVE_SOUNDS"]
 		lappend defines "NO_DRIVE_SOUNDS"
