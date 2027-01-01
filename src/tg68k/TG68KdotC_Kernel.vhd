@@ -115,6 +115,7 @@ entity TG68KdotC_Kernel is
 		
 		BarrelShifter : integer := 1;		--0=>no,			1=>yes,				2=>switchable with CPU(1)  
 		MUL_Hardware : integer := 1;
+		EXT32 : integer range 0 to 3 := 3;	--32 bit instruction extensions in one access: 1=>immediates, 2=>absolute addresses, 3=>both
 		REGFILE_EBR : integer range 0 to 1 := 0
 		);
 	port(clk						: in std_logic;
@@ -139,7 +140,8 @@ entity TG68KdotC_Kernel is
 		nLDS						: out std_logic;
 		busstate					: out std_logic_vector(1 downto 0);	-- 00-> fetch code 10->read data 11->write data 01->no memaccess
 		longword					: out std_logic;
--- 32 bit data path: long_cand marks a plain, long aligned data access. When the bus
+-- 32 bit data path: long_cand marks a plain, long aligned data access or a long aligned
+-- 32 bit immediate/absolute address right behind the opcode. When the bus
 -- answers it with long_ack (together with clkena_in) both words are transferred at
 -- once and the access of the second word is dropped. Tie long_ack to 0 for 16 bit.
 -- No default values on these inputs, see above.
@@ -365,6 +367,11 @@ architecture logic of TG68KdotC_Kernel is
 	signal wb_plain			: std_logic;	-- same for wbmemmask
 	signal cand					: std_logic;
 	signal l1					: std_logic;	-- long finished with a single access
+	signal imm32_op			: std_logic;	-- opcode is followed by a 32 bit immediate
+	signal abs32_op			: std_logic;	-- opcode is followed by an absolute long address
+	signal ext_cand			: std_logic;
+	signal ext1					: std_logic;	-- both extension words taken with a single access
+	signal pair					: std_logic;
 	signal addr_c				: std_logic_vector(31 downto 0);	-- address of the last word
 	signal memmask				: std_logic_vector(5 downto 0);
 	signal set_memmask		: std_logic_vector(5 downto 0);
@@ -512,7 +519,43 @@ ALU: TG68K_ALU
 	nLDS <= memmaskmux(4);
 	cand <= '1' WHEN cpu(1)='1' AND mm_plain='1' AND memmask="100001" AND addr(1 downto 0)="00" AND state(1)='1' ELSE '0';
 	l1 <= long_ack AND cand;
-	long_cand <= cand;
+	pair <= l1 OR ext1;
+	long_cand <= cand OR ext_cand;
+
+	-- 32 bit immediates and absolute long addresses directly behind the opcode, idea and
+	-- choice of instructions from the TG68K.C fork of m1nl (github.com/m1nl/TG68K.C).
+	-- The first word is on the bus while the opcode is decoded. Taking both words there
+	-- skips the bus cycle that would only fetch the second one.
+	imm32_op <= '1' WHEN EXT32 mod 2=1 AND (
+		-- MOVE.L #,<ea>, not to d8(An,Xn)
+		(opcode(15 downto 12)="0010" AND opcode(5 downto 0)="111100" AND
+		 (opcode(8)='0' OR opcode(7)='0' OR opcode(8 downto 6)&opcode(11 downto 10)="11100")) OR
+		-- ORI ANDI SUBI ADDI EORI CMPI.L #,<ea>, not to d8(An,Xn)
+		(opcode(15 downto 12)="0000" AND opcode(8 downto 6)="010" AND opcode(11 downto 9)/="100" AND opcode(11 downto 9)/="111" AND
+		 (opcode(5 downto 3)="000" OR opcode(5)/=opcode(4) OR opcode(5 downto 1)="11100")) OR
+		-- SUBA CMPA ADDA.L #,An
+		(opcode(15)='1' AND (opcode(14 downto 12)="001" OR opcode(14 downto 12)="011" OR opcode(14 downto 12)="101") AND
+		 opcode(8 downto 0)="111111100")) ELSE '0';
+	abs32_op <= '1' WHEN EXT32/2=1 AND (
+		(opcode(5 downto 0)="111001" AND (
+			-- MOVE abs.L,<ea>, not to d8(An,Xn), no MOVEA.B
+			(opcode(15 downto 14)="00" AND opcode(13 downto 12)/="00" AND opcode(13 downto 12)&opcode(8 downto 6)/="01001" AND
+			 (opcode(8 downto 7)="00" OR opcode(8)/=opcode(7) OR opcode(8 downto 6)&opcode(11 downto 10)="11100")) OR
+			-- LEA, PEA, TST, CLR
+			(opcode(15 downto 12)="0100" AND (opcode(8 downto 6)="111" OR opcode(11 downto 6)="100001" OR
+			 ((opcode(11 downto 8)="1010" OR opcode(11 downto 8)="0010") AND opcode(7 downto 6)/="11"))) OR
+			-- OR AND SUB CMP ADD <ea>,Dn
+			(opcode(15)='1' AND opcode(8)='0' AND opcode(7 downto 6)/="11" AND
+			 opcode(14 downto 12)/="010" AND opcode(14 downto 12)/="110" AND opcode(14 downto 12)/="111") OR
+			-- SUBA CMPA ADDA
+			(opcode(15)='1' AND opcode(7 downto 6)="11" AND
+			 (opcode(14 downto 12)="001" OR opcode(14 downto 12)="011" OR opcode(14 downto 12)="101")))) OR
+		-- MOVE Rn,abs.L, no MOVE.B An
+		(opcode(15 downto 14)="00" AND opcode(13 downto 12)/="00" AND opcode(11 downto 4)="00111100" AND
+		 (opcode(13 downto 12)/="01" OR opcode(3)='0'))) ELSE '0';
+	ext_cand <= '1' WHEN cpu(1)='1' AND decodeOPC='1' AND state="00" AND memmask="100111" AND addr(1 downto 0)="00" AND
+		(imm32_op='1' OR abs32_op='1') ELSE '0';
+	ext1 <= long_ack AND ext_cand;
 	-- a candidate is long aligned, so adding 2 is just setting bit 1
 	addr_c <= addr(31 downto 2) & (addr(1) OR cand) & addr(0);
 	data_write_lo <= data_write_mux(15 downto 0);
@@ -537,7 +580,7 @@ ALU: TG68K_ALU
 		END IF;
 	END PROCESS;
 			
-PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, memread, memmask, data_read, l1, data_in_hi)
+PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, memread, memmask, data_read, pair, data_in_hi)
 	BEGIN
 		IF memmaskmux(4)='0' THEN
 			data_read <= last_data_in(15 downto 0)&data_in;
@@ -547,7 +590,7 @@ PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, me
 		IF memread(0)='1' OR (memread(1 downto 0)="10" AND memmaskmux(4)='1')THEN
 			data_read(31 downto 16) <= (OTHERS=>data_read(15));
 		END IF;	
-		IF l1='1' THEN
+		IF pair='1' THEN
 			data_read <= data_in_hi&data_in;
 		END IF;
 		
@@ -564,14 +607,16 @@ PROCESS (clk, long_done, last_data_in, data_in, addr, long_start, memmaskmux, me
 			ELSIF clkena_in='1' THEN
 				IF state="00" OR exec(update_ld)='1' THEN 
 					last_data_read <= data_read;
-					IF state(1)='0' AND memmask(1)='0' THEN
+					IF ext1='1' THEN
+						last_data_read(31 downto 16) <= data_in_hi;
+					ELSIF state(1)='0' AND memmask(1)='0' THEN
 						last_data_read(31 downto 16) <= last_opc_read;
 					ELSIF state(1)='0' OR (memread(1)='1' AND l1='0') THEN
 						last_data_read(31 downto 16) <= (OTHERS=>data_in(15));
 					END IF;
 				END IF;
 				last_data_in <= last_data_in(15 downto 0)&data_in(15 downto 0);
-				IF l1='1' THEN
+				IF pair='1' THEN
 					last_data_in(31 downto 16) <= data_in_hi;
 				END IF;
 				
@@ -1197,7 +1242,7 @@ PROCESS (clk, setdisp, memaddr_a, briefdata, memaddr_delta, setdispbyte, datatyp
 -- PC Calc + fetch opcode
 -----------------------------------------------------------------------------
 PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_direct_data, next_micro_state, stop, make_trace, make_berr, IPL_nr, FlagsSR, set_rot_cnt, opcode, writePCbig, set_exec, exec,
-        PC_dataa, PC_datab, setnextpass, last_data_read, TG68_PC_brw, TG68_PC_word, Z_error, trap_trap, trap_trapv, interrupt, tmp_TG68_PC, TG68_PC, use_VBR_Stackframe, writePCnext, odd_pc)
+        PC_dataa, PC_datab, setnextpass, last_data_read, TG68_PC_brw, TG68_PC_word, Z_error, trap_trap, trap_trapv, interrupt, tmp_TG68_PC, TG68_PC, use_VBR_Stackframe, writePCnext, odd_pc, ext1)
 	BEGIN
 	
 		PC_dataa <= TG68_PC;
@@ -1225,6 +1270,9 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 			END IF;
 		ELSIF state="00" THEN
 			PC_datab(1) <= '1';
+			IF ext1='1' THEN
+				PC_datab <= X"00000004";
+			END IF;
 		END IF;	
 		IF TG68_PC_brw = '1' THEN	
 			IF TG68_PC_word='1' THEN
@@ -1344,6 +1392,9 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 					END IF;	
 					IF state="00" THEN				
 						last_opc_read <= data_read(15 downto 0);
+						IF ext1='1' THEN
+							last_opc_read <= data_in_hi;
+						END IF;
 						IF addr_err='0' THEN		-- fault address for frame $A
 							last_opc_pc <= tg68_pc;--TH
 						END IF;
@@ -1518,6 +1569,10 @@ PROCESS (clk, prefix, IPL, setstate, addrvalue, state, exec_write_back, set_dire
 
 					IF decodeOPC='1' OR interrupt='1' THEN
 						trap_SR <= FlagsSR;
+					END IF;
+					IF ext1='1' THEN		-- go on as if the second word had been fetched
+						memmask <= "000111";
+						memread <= "1100";
 					END IF;
 				END IF;	
 			END IF;	
