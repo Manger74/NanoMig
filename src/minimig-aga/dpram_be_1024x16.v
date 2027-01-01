@@ -15,6 +15,42 @@ module dpram_be_1024x16
 	output [15:0] q_b
 );
 
+`ifdef GOWIN_DPB_BE
+// One Gowin block ram per 1024x16. Synthesis only infers byte writes as two half
+// used block rams. In 16 bit mode the lowest two address bits of the primitive are
+// the byte enables. Same read behaviour as dpram.v: the output keeps its value
+// during a write on the same port.
+DPB #(
+	.READ_MODE0  (1'b0  ),
+	.READ_MODE1  (1'b0  ),
+	.WRITE_MODE0 (2'b00 ),
+	.WRITE_MODE1 (2'b00 ),
+	.BIT_WIDTH_0 (16    ),
+	.BIT_WIDTH_1 (16    ),
+	.BLK_SEL_0   (3'b000),
+	.BLK_SEL_1   (3'b000),
+	.RESET_MODE  ("SYNC")
+) ram (
+	.CLKA   (clock),
+	.CEA    (1'b1),
+	.OCEA   (1'b1),
+	.RESETA (1'b0),
+	.WREA   (wren_a),
+	.BLKSELA(3'b000),
+	.ADA    ({address_a, 2'b00, byteena_a}),
+	.DIA    (data_a),
+	.DOA    (q_a),
+	.CLKB   (clock),
+	.CEB    (1'b1),
+	.OCEB   (1'b1),
+	.RESETB (1'b0),
+	.WREB   (wren_b),
+	.BLKSELB(3'b000),
+	.ADB    ({address_b, 2'b00, byteena_b}),
+	.DIB    (data_b),
+	.DOB    (q_b)
+);
+`else
 dpram #(10,8) ram_l
 (
 	.clock(clock),
@@ -40,5 +76,6 @@ dpram #(10,8) ram_u
 	.wren_b(byteena_b[1] & wren_b),
 	.q_b(q_b[15:8])
 );
+`endif
 
 endmodule

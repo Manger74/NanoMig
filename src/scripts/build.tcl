@@ -318,6 +318,9 @@ if {$dev eq "nano20k"} {
 	# 32 bit data path between tg68k, cache and the 32 bit wide sdram
 	lappend defines "CPU_BUS32"
 
+	# cache data rams as block ram primitives with byte enables, half as many blocks
+	lappend defines "GOWIN_DPB_BE"
+
 	# once tg68k is enabled add its timing constraints
 	lappend sdc tang/nano20k/nanomig_tg68k.sdc
     }
