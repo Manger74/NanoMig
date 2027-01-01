@@ -600,6 +600,17 @@ end
 
 //// instruction memories ////
 
+// The tag rams only store the tag bits in use, so that the two of them don't
+// take more block rams than needed: {lru, valid0, valid1, tag1, tag0}
+localparam TAG_RAM_WIDTH = 3 + 2*TAG_LENGTH;
+wire [TAG_RAM_WIDTH-1:0] itram_cpu_q, itram_sdr_q, dtram_cpu_q, dtram_sdr_q;
+`define TAG_PACK(d)   {d[39:37], d[18 +: TAG_LENGTH], d[0 +: TAG_LENGTH]}
+`define TAG_UNPACK(q) {q[TAG_RAM_WIDTH-1 -: 3], {(19-TAG_LENGTH){1'b0}}, q[TAG_LENGTH +: TAG_LENGTH], {(18-TAG_LENGTH){1'b0}}, q[0 +: TAG_LENGTH]}
+assign itram_cpu_dat_r = `TAG_UNPACK(itram_cpu_q);
+assign itram_sdr_dat_r = `TAG_UNPACK(itram_sdr_q);
+assign dtram_cpu_dat_r = `TAG_UNPACK(dtram_cpu_q);
+assign dtram_sdr_dat_r = `TAG_UNPACK(dtram_sdr_q);
+
 // instruction tag ram
 assign itram_cpu_adr    = cpu_adr_idx;
 assign itram_cpu_we     = cpu_sm_itag_we;
@@ -617,16 +628,16 @@ assign sdr_itag1_match  = (snoop_adr[ADDR_WIDTH-1:11] == itram_sdr_dat_r[18 +: T
 assign sdr_itag0_valid  = itram_sdr_dat_r[38];
 assign sdr_itag1_valid  = itram_sdr_dat_r[37];
 
-dpram #(8,40) itram (
+dpram #(8,TAG_RAM_WIDTH) itram (
   .clock      (clk              ),
   .address_a  (itram_cpu_adr    ),
   .wren_a     (itram_cpu_we     ),
-  .data_a     (itram_cpu_dat_w  ),
-  .q_a        (itram_cpu_dat_r  ),
+  .data_a     (`TAG_PACK(itram_cpu_dat_w)),
+  .q_a        (itram_cpu_q      ),
   .address_b  (itram_sdr_adr    ),
   .wren_b     (itram_sdr_we     ),
-  .data_b     (itram_sdr_dat_w  ),
-  .q_b        (itram_sdr_dat_r  )
+  .data_b     (`TAG_PACK(itram_sdr_dat_w)),
+  .q_b        (itram_sdr_q      )
 );
 
 // instruction data ram 0
@@ -697,16 +708,16 @@ assign sdr_dtag1_match  = (snoop_adr[ADDR_WIDTH-1:11] == dtram_sdr_dat_r[18 +: T
 assign sdr_dtag0_valid  = dtram_sdr_dat_r[38];
 assign sdr_dtag1_valid  = dtram_sdr_dat_r[37];
 
-dpram #(8,40) dtram (
+dpram #(8,TAG_RAM_WIDTH) dtram (
   .clock      (clk              ),
   .address_a  (dtram_cpu_adr    ),
   .wren_a     (dtram_cpu_we     ),
-  .data_a     (dtram_cpu_dat_w  ),
-  .q_a        (dtram_cpu_dat_r  ),
+  .data_a     (`TAG_PACK(dtram_cpu_dat_w)),
+  .q_a        (dtram_cpu_q      ),
   .address_b  (dtram_sdr_adr    ),
   .wren_b     (dtram_sdr_we     ),
-  .data_b     (dtram_sdr_dat_w  ),
-  .q_b        (dtram_sdr_dat_r  )
+  .data_b     (`TAG_PACK(dtram_sdr_dat_w)),
+  .q_b        (dtram_sdr_q      )
 );
 
 // data data ram 0
